@@ -125,6 +125,18 @@ def main() -> int:
     }
     validator.validate(valid_custom_info)
 
+    valid_logo_width = copy.deepcopy(base)
+    valid_logo_width["layout"]["entry"]["logo_width"] = "8mm"
+    validator.validate(valid_logo_width)
+
+    invalid_logo_width = copy.deepcopy(base)
+    invalid_logo_width["layout"]["entry"]["logo_width"] = "wide"
+    expect_rejected(validator, "an invalid logo width", invalid_logo_width)
+
+    relative_logo_width = copy.deepcopy(base)
+    relative_logo_width["layout"]["entry"]["logo_width"] = "8%"
+    expect_rejected(validator, "a relative logo width", relative_logo_width)
+
     valid_module_data = copy.deepcopy(base)
     valid_module_data["custom"] = {
         "portfolio": {"show_case_studies": True},
