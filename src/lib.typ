@@ -210,6 +210,8 @@
   // Update metadata state so component functions can read it without
   // having metadata threaded through every call site.
   _cv.cv-metadata.update(metadata)
+  // Rows do not continue across documents.
+  _cv._after-row.update(false)
 
   show: _with-document-info.with(_identity._document-info(
     metadata,
@@ -287,6 +289,9 @@
 ) = {
   _check-v3-legacy(metadata)
   _check-v2-inject-legacy(metadata)
+
+  // Rows do not continue across documents.
+  _cv._after-row.update(false)
 
   // Resolve sender-address: auto reads from metadata, explicit value overrides
   show: _with-document-info.with(_identity._document-info(metadata, subject))

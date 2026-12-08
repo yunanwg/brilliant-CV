@@ -18,6 +18,23 @@
 /// Metadata state to avoid passing metadata to every function
 #let cv-metadata = state("cv-metadata", none)
 
+/// Whether the last component was a skill or honor row. Rows sit 6pt closer
+/// only to each other. Other components, `cv()` and `letter()` reset it; plain
+/// content between two rows cannot, so the second row still moves up.
+#let _after-row = state("cv-after-row", false)
+
+/// Render a skill or honor row. Weak spacing replaces the block gap and is
+/// dropped at a page break, so a row never moves into the top margin.
+/// -> content
+#let _row(body) = {
+  context if _after-row.get() {
+    let gap = if block.below == auto { par.spacing } else { block.below }
+    if type(gap) != fraction { v(gap - 6pt, weak: true) }
+  }
+  body
+  _after-row.update(true)
+}
+
 /// Style parts for components without a `metadata` argument: read the
 /// metadata that `cv()` installed, or fall back to the defaults when the
 /// component is used on its own. Call it in context (`_part` does).
@@ -532,6 +549,7 @@
     str,
   )
 
+  _after-row.update(false)
   v(before-section-skip)
   block(
     sticky: true,
@@ -673,6 +691,7 @@
   let display-logo = metadata.layout.entry.display_logo
   let society-first-setting = metadata.layout.entry.display_entry_society_first
 
+  _after-row.update(false)
   v(before-entry-skip)
 
   if entry-type == "full" {
@@ -1044,15 +1063,14 @@
   ))
   let skill-info-style(str) = _part("skill-info", (:), _state-parts, str)
 
-  grid(
+  _row(grid(
     columns: (type-width, 1fr),
     inset: 0pt,
     column-gutter: 10pt,
     stroke: none,
     skill-type-style(type), skill-info-style(info),
-  )
+  ))
   _emit("skill", type: type)
-  v(-6pt)
 }
 
 /// Add a skill with a level to the CV.
@@ -1101,15 +1119,14 @@
     }
   }
 
-  grid(
+  _row(grid(
     columns: (type-width, auto, 1fr),
     inset: 0pt,
     column-gutter: 10pt,
     stroke: none,
     skill-type-style(type), skill-level-style(level), skill-info-style(info),
-  )
+  ))
   _emit("skill", type: type, level: level)
-  v(-6pt)
 }
 
 /// Add a skill tag to the CV.
@@ -1131,6 +1148,7 @@
     _state-parts,
     str,
   ))
+  _after-row.update(false)
   box(
     inset: (x: 0.5em, y: 0.5em),
     fill: _regular-colors.subtlegray,
@@ -1193,7 +1211,7 @@
     str,
   ))
 
-  grid(
+  _row(grid(
     columns: (16%, 1fr, 15%),
     inset: 0pt,
     column-gutter: 10pt,
@@ -1212,9 +1230,8 @@
       ]
     },
     honor-location-style(location),
-  )
+  ))
   _emit("honor", title: title, issuer: issuer, date: date)
-  v(-6pt)
 }
 
 /// Add the publications to the CV by reading a bib file.
@@ -1245,6 +1262,7 @@
     }
     bib
   }
+  _after-row.update(false)
   _part("publication", (:), _state-parts, body)
   _emit(
     "publication",
