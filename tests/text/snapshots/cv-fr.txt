@@ -56,9 +56,9 @@ Jones, S., Doe, J., & Brown, M. (2021). Exploratory Data Analysis for Predictive
 Data Science, 256–267.
 Compétences
 Langues Anglais | Français | Chinois
-Tech Stack Tableau | Python (Pandas/Numpy) | PostgreSQL
 John Doe Résumé
 
 --- page break ---
+Tech Stack Tableau | Python (Pandas/Numpy) | PostgreSQL
 Centres d’intérêt Natation | Cuisine | Lecture
 John Doe Résumé

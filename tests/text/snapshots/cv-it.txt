@@ -56,9 +56,9 @@ Jones, S., Doe, J., & Brown, M. (2021). Exploratory Data Analysis for Predictive
 Data Science, 256–267.
 Competenze
 Lingue Inglese | Francese | Cinese
-Tecnologie Tableau | Python (Pandas/Numpy) | PostgreSQL
 John Doe Curriculum vitae
 
 --- page break ---
+Tecnologie Tableau | Python (Pandas/Numpy) | PostgreSQL
 Interessi personali Nuoto | Cucina | Lettura
 John Doe Curriculum vitae
