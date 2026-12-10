@@ -106,3 +106,14 @@ The hand-written pages under `docs/web/docs/` follow ASD-STE100 Simplified Techn
 - Tytanic ref PNGs live next to each `test.typ`; commit intentional regenerations alongside the layout change that caused them
 - When fixing a reported issue, add a regression test (tytanic ref or panic shell) that reproduces the reported scenario in the same PR. Skip only when the change is docs-only or policy-only.
 - Read `CONTRIBUTING.md` for the full contribution workflow
+
+## Agent operating rules
+
+An agent that changes this repository follows these rules.
+
+- Only open PRs. Never merge, push to `main`, push tags, approve the `release` environment, or change repository settings.
+- Never comment or review publicly on issues, discussions, or community PRs. Draft that text in the report instead.
+- Every bug fix includes a regression test.
+- CI must pass.
+- Verify with `just build` and `just test-fast`, and with the CI checks.
+- State in the PR when the Docker/arm64 visual suite (`just test`) was not run locally.
