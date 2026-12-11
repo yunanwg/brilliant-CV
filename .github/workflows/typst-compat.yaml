@@ -8,7 +8,10 @@ name: Typst compatibility
 #
 # Runs on a weekly schedule and on manual dispatch. Pull requests and branch
 # pushes do not run this workflow, so it is not a required status check.
-# A failure fails this run and alerts through GitHub Actions notifications.
+# A failure fails this run. A scheduled failure also opens one issue, or
+# updates that issue while it stays open, with the failing Typst versions
+# and a link to the run. The issue does not block pull requests. A manual
+# run does not open an issue.
 # This file does not change branch protection or repository settings.
 
 on:
@@ -17,8 +20,13 @@ on:
     - cron: "17 6 * * 1"
   workflow_dispatch:
 
+# contents stays read-only. actions: read lists this run's jobs so the report
+# can name the failing versions. issues: write is the only write, and only
+# this workflow has it.
 permissions:
   contents: read
+  actions: read
+  issues: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -76,3 +84,56 @@ jobs:
 
       - name: Fresh-init CV and letter for every profile
         run: python3 scripts/release_contract.py smoke "$RUNNER_TEMP/package"
+
+  report:
+    name: Open or update failure issue
+    needs: [resolve, compile]
+    if: "${{ always() && !cancelled() && github.event_name == 'schedule' && (needs.resolve.result == 'failure' || needs.compile.result == 'failure') }}"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Open or update the compatibility issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp \
+            "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs?per_page=100" \
+            > "$RUNNER_TEMP/typst-jobs.json"
+          # Match the marker in the raw body. Search can drop HTML comments.
+          gh issue list --state open --limit 1000 \
+            --json number,title,body,state \
+            > "$RUNNER_TEMP/typst-issues.json"
+          python3 scripts/typst_compat.py failure-issue \
+            --jobs "$RUNNER_TEMP/typst-jobs.json" \
+            --issues "$RUNNER_TEMP/typst-issues.json" \
+            --run-url "$RUN_URL" \
+            --body-file "$RUNNER_TEMP/typst-issue-body.md" \
+            --plan-file "$RUNNER_TEMP/typst-issue-plan.txt"
+          action=$(sed -n 's/^action=//p' "$RUNNER_TEMP/typst-issue-plan.txt")
+          number=$(sed -n 's/^number=//p' "$RUNNER_TEMP/typst-issue-plan.txt")
+          title=$(sed -n 's/^title=//p' "$RUNNER_TEMP/typst-issue-plan.txt")
+          if [ -z "$title" ]; then
+            echo "ERROR: failure-issue plan is missing a title" >&2
+            exit 1
+          fi
+          case "$action" in
+            create)
+              gh issue create --title "$title" --body-file "$RUNNER_TEMP/typst-issue-body.md"
+              ;;
+            update)
+              if ! [[ "$number" =~ ^[0-9]+$ ]]; then
+                echo "ERROR: failure-issue update is missing an issue number" >&2
+                exit 1
+              fi
+              gh issue edit "$number" --title "$title" --body-file "$RUNNER_TEMP/typst-issue-body.md"
+              ;;
+            *)
+              echo "ERROR: unexpected failure-issue action: $action" >&2
+              exit 1
+              ;;
+          esac

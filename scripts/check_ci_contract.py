@@ -138,6 +138,8 @@ def compat_workflow_errors(text: str) -> list[str]:
     required = (
         "scripts/typst_compat.py versions",
         "--compile-workflow .github/workflows/compile.yaml",
+        "scripts/typst_compat.py failure-issue",
+        "github.event_name == 'schedule'",
         "scripts/release_contract.py assemble",
         "scripts/release_contract.py smoke",
         "allow-prereleases:",
@@ -146,16 +148,38 @@ def compat_workflow_errors(text: str) -> list[str]:
     for snippet in required:
         if snippet not in text:
             errors.append(f"typst compatibility workflow is missing: {snippet}")
-    if re.search(r"(?m)^[ \t]*contents:\s+write\s*$", text):
-        errors.append("typst compatibility workflow must not request contents: write")
+    if not re.search(r"(?m)^[ \t]*issues:\s+write\s*$", text):
+        errors.append("typst compatibility workflow must grant issues: write")
+    if not re.search(r"(?m)^[ \t]*actions:\s+read\s*$", text):
+        errors.append("typst compatibility workflow must grant actions: read")
+    for scope in re.findall(r"(?m)^[ \t]*([a-z-]+):\s+write\s*$", text):
+        if scope != "issues":
+            errors.append(f"typst compatibility workflow must not request {scope}: write")
+    return errors
+
+
+def issues_write_scope_errors(workflow_texts: list[tuple[str, str]]) -> list[str]:
+    """``issues: write`` stays on the weekly Typst compatibility workflow."""
+    errors: list[str] = []
+    for name, text in workflow_texts:
+        if name == "typst-compat.yaml":
+            continue
+        if re.search(r"(?m)^[ \t]*issues:\s+write\s*$", text):
+            errors.append(
+                f"{name}: issues: write belongs only on the Typst compatibility workflow"
+            )
     return errors
 
 
 def policy_errors(root: Path) -> list[str]:
     errors: list[str] = []
     workflows = [*(root / ".github/workflows").glob("*.yaml"), *(root / ".github/workflows").glob("*.yml")]
+    workflow_texts: list[tuple[str, str]] = []
     for path in sorted(workflows):
-        errors.extend(action_errors(path.relative_to(root), path.read_text()))
+        text = path.read_text()
+        workflow_texts.append((path.name, text))
+        errors.extend(action_errors(path.relative_to(root), text))
+    errors.extend(issues_write_scope_errors(workflow_texts))
 
     errors.extend(docker_errors((root / "tests/Dockerfile").read_text()))
 
@@ -251,6 +275,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
+  issues: write
 jobs:
   resolve:
     steps:
@@ -261,8 +287,15 @@ jobs:
       - run: python3 scripts/release_contract.py smoke "$RUNNER_TEMP/package"
         with:
           allow-prereleases: ${{ matrix.prerelease }}
+  report:
+    if: always() && github.event_name == 'schedule' && needs.compile.result == 'failure'
+    steps:
+      - run: python3 scripts/typst_compat.py failure-issue --jobs jobs.json
 """
     assert not compat_workflow_errors(valid_compat)
+    assert not issues_write_scope_errors([("typst-compat.yaml", "issues: write\n")])
+    assert issues_write_scope_errors([("test.yaml", "  issues: write\n")])
+    assert not issues_write_scope_errors([("claude.yml", "issues: read\n")])
     assert compat_workflow_errors("name: nope\n")
     assert any(
         "scheduled" in error
@@ -285,6 +318,18 @@ jobs:
     assert any(
         "contents: write" in error
         for error in compat_workflow_errors(valid_compat.replace("contents: read", "contents: write"))
+    )
+    assert any(
+        "issues: write" in error
+        for error in compat_workflow_errors(valid_compat.replace("  issues: write\n", ""))
+    )
+    assert any(
+        "failure-issue" in error
+        for error in compat_workflow_errors(valid_compat.replace(" failure-issue", ""))
+    )
+    assert any(
+        "pull-requests: write" in error
+        for error in compat_workflow_errors(valid_compat + "\n  pull-requests: write\n")
     )
 
 
