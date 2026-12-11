@@ -20,6 +20,7 @@ Run `just link` before any local development. This registers the local package w
 | `just fmt-check` | Before committing | typstyle gate, same image as CI |
 | `just previews` | A change alters page 1 of a starter profile (en, fr, zh) | Regenerates the README previews and `thumbnail.png` in Docker; the Update preview images workflow does the same on the CI runner |
 | `just docs-generate` | You changed doc-comments in `src/` | Regenerates `api-reference.md` and copies the component refs into the docs |
+| `just verify` | Before opening a PR | Fast local suite: `docs-check`, `test-fast`, and the CI Python contract tests. Runs **no** visual regression tests |
 | `just verify-release` | Preparing a release | Full pre-release contract |
 
 ## Critical Architecture
@@ -115,5 +116,5 @@ An agent that changes this repository follows these rules.
 - Never comment or review publicly on issues, discussions, or community PRs. Draft that text in the report instead.
 - Every bug fix includes a regression test.
 - CI must pass.
-- Verify with `just build` and `just test-fast`, and with the CI checks.
+- Verify with `just build` and `just verify`, and with the CI checks.
 - State in the PR when the Docker/arm64 visual suite (`just test`) was not run locally.

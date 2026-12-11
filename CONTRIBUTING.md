@@ -107,11 +107,13 @@ If existing composition is clear enough, prefer documenting that approach. If a 
    - Don’t remove template options without deprecation notes.
 4. **Run the checks**:
    ```bash
+   just verify      # fast local suite — docs snippets, compile-only tests, and the CI Python contract tests; no Docker visual suite
    just build       # compile the template once
    just test        # full suite — tytanic visual + panic shell smoke tests (Docker)
    just fmt-check   # typstyle gate (Docker; same image as CI)
    ```
    Tighter inner loops:
+   - `just verify` — `docs-check`, `test-fast`, and the Python contract tests CI runs outside Docker
    - `just test-fast` — compile-only tests (panics + units), runs natively, sub-second; needs `tt` + `typst` on PATH
    - `just test-filter 'components/*'` — visual subset, runs in Docker
    - `just test-update` — regenerate ref PNGs in Docker after intentional layout changes; review the new PNGs visually before committing
