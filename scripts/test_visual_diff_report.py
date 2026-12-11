@@ -107,14 +107,29 @@ def test_failure_reuses_tytanic_bytes() -> None:
         assert "failures/components/sample/1/output.png" in html
         assert "failures/components/sample/1/diff.png" in html
         assert "`components/sample`" in text
-        assert "| 2 |" in text
+        assert "n/a" in text
+
+        blank = root / "tests/components/blank/diff/1.png"
+        blank.parent.mkdir(parents=True)
+        report.write_png(blank, _solid(2, 1, (0, 0, 0, 255)))
+        within = root / "tests/components/within/diff/1.png"
+        within.parent.mkdir(parents=True)
+        report.write_png(within, report.Image(1, 1, bytes((1, 0, 0, 255))))
+        real = root / "tests/components/real/diff/1.png"
+        real.parent.mkdir(parents=True)
+        report.write_png(real, _solid(1, 1, (255, 0, 0, 255)))
+        real_bytes = real.read_bytes()
 
         junk = root / "tests/components/other/diff/1.png"
         junk.parent.mkdir(parents=True)
         junk.write_bytes(b"not a png")
         text = report.build_report(root, output)
         assert (output / "failures/components/other/1/diff.png").read_bytes() == b"not a png"
-        assert "n/a" in text
+        assert not (output / "failures/components/blank").exists()
+        assert not (output / "failures/components/within").exists()
+        assert (output / "failures/components/real/1/diff.png").read_bytes() == real_bytes
+        assert "`components/real`" in text
+        assert "| 1 |" in text
 
 
 def test_reference_changes_and_renames() -> None:

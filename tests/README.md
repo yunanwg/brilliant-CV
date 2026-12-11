@@ -80,7 +80,7 @@ The Test workflow writes a review report in two cases:
 - tytanic saved difference images under `tests/<id>/diff/` because a visual test failed
 - a pull request changes a `tests/**/ref/*.png` file, including when the tests pass
 
-The job summary lists each page. The `visual-diffs` artifact contains `index.html`, with the two pages and the difference side by side. Failure rows copy tytanic's PNGs unchanged. Reference rows use the same absolute-difference blend tytanic uses: unchanged pixels are black, and a size mismatch is aligned to the top left. The report does not fail the job. On a clean run the summary says there is nothing to review, and no artifact is uploaded. The raw `tytanic-diffs` artifact is still uploaded when the job fails.
+The job summary lists each page. The `visual-diffs` artifact contains `index.html`, with the two pages and the difference side by side. Failure rows copy tytanic's PNGs unchanged. `tt run` also writes a difference image for a page that matched; a blank one (nothing past `max-delta`) is left out. Reference rows use the same absolute-difference blend tytanic uses: unchanged pixels are black, and a size mismatch is aligned to the top left. The report does not fail the job. On a clean run the summary says there is nothing to review, and no artifact is uploaded. The raw `tytanic-diffs` artifact is still uploaded when the job fails.
 
 ## Adding a test
 

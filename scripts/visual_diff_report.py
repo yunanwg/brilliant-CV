@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Build a review page for tytanic visual diffs and reference PNG updates.
 
-Tytanic writes ``tests/<id>/diff/<page>.png`` only when a comparison fails.
-Those files are copied into the report unchanged. A pull request that updates
+Tytanic exports ``tests/<id>/diff/<page>.png`` for every persistent test.
+A passing page is blank (channel values of at most 1, the package's
+``max-delta``). Only a page with a stronger difference is listed, and that
+PNG is copied unchanged. A pull request that updates
 ``tests/**/ref/*.png`` can still pass, so those pages are differenced here
 with the same absolute-difference blend tytanic uses (unchanged pixels are
 black; a size mismatch is aligned to the top left).
@@ -32,6 +34,8 @@ _REF_PNG = re.compile(r"^tests(?:/[^/]+)+/ref/([^/]+)\.png$")
 _REV = re.compile(r"^(?:[0-9a-fA-F]{7,64}|HEAD(?:~\d+)?|origin/[A-Za-z0-9._/-]+)$")
 _PAGE = re.compile(r"[A-Za-z0-9._-]+")
 _MAX_PIXELS = 40_000_000
+# typst.toml default.max-delta: a channel distance of 1 is not a failure.
+_MAX_DELTA = 1
 
 
 class PngError(ValueError):
@@ -425,13 +429,21 @@ def _failure_pages(root: Path, output: Path) -> list[Page]:
             continue
         out = test_dir / "out" / diff.name
         ref = test_dir / "ref" / diff.name
+        diff_bytes = diff.read_bytes()
+        diff_image = _try_read_bytes(diff_bytes)
+        # A decoded blank image is a pass. An unreadable image is kept so a
+        # real failure is not dropped on the floor.
+        if diff_image is not None and _highlighted_pixels(diff_image) == 0:
+            continue
         folder = Path("failures") / test_id / page_name
-        diff_rel = _copy_into(output, folder / "diff.png", diff.read_bytes())
+        diff_rel = _copy_into(output, folder / "diff.png", diff_bytes)
         out_rel = _copy_into(output, folder / "output.png", out.read_bytes()) if out.is_file() else None
         ref_rel = _copy_into(output, folder / "reference.png", ref.read_bytes()) if ref.is_file() else None
         ref_image = _try_read(ref) if ref.is_file() else None
         out_image = _try_read(out) if out.is_file() else None
-        changes, ref_size, out_size = _compare_optional(ref_image, out_image)
+        changes = None if diff_image is None else _highlighted_pixels(diff_image)
+        ref_size = (ref_image.width, ref_image.height) if ref_image else None
+        out_size = (out_image.width, out_image.height) if out_image else None
         pages.append(
             Page(
                 test_id,
@@ -529,15 +541,14 @@ def _reference_page(
     )
 
 
-def _compare_optional(
-    base: Image | None, change: Image | None
-) -> tuple[int | None, tuple[int, int] | None, tuple[int, int] | None]:
-    ref_size = (base.width, base.height) if base else None
-    out_size = (change.width, change.height) if change else None
-    if base is None or change is None:
-        return None, ref_size, out_size
-    _, changes = difference(base, change)
-    return changes, ref_size, out_size
+def _highlighted_pixels(image: Image) -> int:
+    """Pixels tytanic would count: a channel farther apart than max-delta."""
+    count = 0
+    rgba = image.rgba
+    for index in range(0, len(rgba), 4):
+        if rgba[index] > _MAX_DELTA or rgba[index + 1] > _MAX_DELTA or rgba[index + 2] > _MAX_DELTA:
+            count += 1
+    return count
 
 
 def _copy_into(output: Path, relative: Path, data: bytes) -> str:
