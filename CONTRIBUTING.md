@@ -184,10 +184,18 @@ The tag workflow fails closed unless all of these agree:
 - tag, manifest version, starter imports, and current documentation;
 - the tag commit and an immutable commit already present on `origin/main`;
 - the exact `typst.toml` package payload and its `exclude` contract;
-- fresh `typst init` builds of both CV and letter, for all five profiles, on
+- fresh `typst init` builds of both CV and letter, for every starter profile, on
   Typst 0.14.0 and 0.15.1;
 - schema, generated docs, public snippets, visual tests, panic tests, and
   formatting.
+
+`.github/workflows/typst-compat.yaml` repeats that fresh-init compile once a
+week. It uses the Typst versions pinned in `.github/workflows/compile.yaml`,
+the latest stable Typst release, and the latest prerelease when that
+prerelease is newer than the latest stable. The workflow runs on that weekly
+schedule and can be started manually. Pull requests and branch pushes do not
+run it, so a failure is not a merge check. GitHub's notification for the
+failed run is the alert.
 
 Only that verified payload is uploaded and copied into the Typst Universe
 submission. The publish job creates the GitHub Release as its last step.

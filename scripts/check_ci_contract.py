@@ -107,6 +107,50 @@ def docs_deploy_errors(docs: str, release: str) -> list[str]:
     return errors
 
 
+def on_block(text: str) -> str:
+    """Lines belonging to a top-level ``on:`` mapping."""
+    lines = text.splitlines()
+    start = next((index for index, line in enumerate(lines) if line == "on:"), None)
+    if start is None:
+        return ""
+    block: list[str] = []
+    for line in lines[start + 1 :]:
+        if line and not line[0].isspace() and not line.startswith("#"):
+            break
+        block.append(line)
+    return "\n".join(block)
+
+
+def compat_workflow_errors(text: str) -> list[str]:
+    """The weekly Typst compile must stay off the pull-request path."""
+    errors: list[str] = []
+    block = on_block(text)
+    if not block:
+        errors.append("typst compatibility workflow is missing an on: block")
+    elif not re.search(r"(?m)^[ \t]+schedule:\s*$", block) or not re.search(
+        r"(?m)^[ \t]+-[ \t]+cron:\s+", block
+    ):
+        errors.append("typst compatibility workflow must be scheduled with cron")
+    if re.search(r"(?m)^[ \t]*pull_request\s*:", text):
+        errors.append("typst compatibility workflow must not run on pull_request")
+    if re.search(r"(?m)^[ \t]*push\s*:", text):
+        errors.append("typst compatibility workflow must not run on push")
+    required = (
+        "scripts/typst_compat.py versions",
+        "--compile-workflow .github/workflows/compile.yaml",
+        "scripts/release_contract.py assemble",
+        "scripts/release_contract.py smoke",
+        "allow-prereleases:",
+        "contents: read",
+    )
+    for snippet in required:
+        if snippet not in text:
+            errors.append(f"typst compatibility workflow is missing: {snippet}")
+    if re.search(r"(?m)^[ \t]*contents:\s+write\s*$", text):
+        errors.append("typst compatibility workflow must not request contents: write")
+    return errors
+
+
 def policy_errors(root: Path) -> list[str]:
     errors: list[str] = []
     workflows = [*(root / ".github/workflows").glob("*.yaml"), *(root / ".github/workflows").glob("*.yml")]
@@ -124,6 +168,18 @@ def policy_errors(root: Path) -> list[str]:
     errors.extend(upstream_pr_body_errors(upstream_pr_body, release))
     docs = (root / ".github/workflows/documentation.yaml").read_text()
     errors.extend(docs_deploy_errors(docs, release))
+    if "scripts/test_typst_compat.py" not in release:
+        errors.append("release workflow must run scripts/test_typst_compat.py")
+    compile_workflow = (root / ".github/workflows/compile.yaml").read_text()
+    if "scripts/test_typst_compat.py" not in compile_workflow:
+        errors.append("compile workflow must run scripts/test_typst_compat.py")
+    compat_path = root / ".github/workflows/typst-compat.yaml"
+    if not compat_path.is_file():
+        errors.append(
+            "missing weekly Typst compatibility workflow: .github/workflows/typst-compat.yaml"
+        )
+    else:
+        errors.extend(compat_workflow_errors(compat_path.read_text()))
     for forbidden in ("workflow_dispatch", "git reset --hard", "git push origin main --force"):
         if forbidden in release:
             errors.append(f"release workflow contains forbidden operation: {forbidden}")
@@ -187,6 +243,49 @@ fi
     assert docs_deploy_errors("on: [push, workflow_call]\n    if: github.ref_type == 'tag'\n", release_calls_docs)
     assert docs_deploy_errors(docs_ok.replace("'tag'", "'branch'"), release_calls_docs)
     assert docs_deploy_errors(docs_ok, "jobs: {}")
+    valid_compat = """\
+name: Typst compatibility
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  resolve:
+    steps:
+      - run: python3 scripts/typst_compat.py versions --compile-workflow .github/workflows/compile.yaml
+  compile:
+    steps:
+      - run: python3 scripts/release_contract.py assemble "$RUNNER_TEMP/package"
+      - run: python3 scripts/release_contract.py smoke "$RUNNER_TEMP/package"
+        with:
+          allow-prereleases: ${{ matrix.prerelease }}
+"""
+    assert not compat_workflow_errors(valid_compat)
+    assert compat_workflow_errors("name: nope\n")
+    assert any(
+        "scheduled" in error
+        for error in compat_workflow_errors(valid_compat.replace("  schedule:\n", ""))
+    )
+    assert any(
+        "pull_request" in error
+        for error in compat_workflow_errors(
+            valid_compat.replace("workflow_dispatch:", "pull_request:")
+        )
+    )
+    assert any(
+        "push" in error
+        for error in compat_workflow_errors(valid_compat.replace("workflow_dispatch:", "push:"))
+    )
+    assert any(
+        "smoke" in error
+        for error in compat_workflow_errors(valid_compat.replace("smoke", "compile-only"))
+    )
+    assert any(
+        "contents: write" in error
+        for error in compat_workflow_errors(valid_compat.replace("contents: read", "contents: write"))
+    )
 
 
 def main() -> int:
@@ -197,7 +296,10 @@ def main() -> int:
         for error in errors:
             print(f"  - {error}", file=sys.stderr)
         return 1
-    print("CI contract passed: immutable actions, verified downloads, narrow writes")
+    print(
+        "CI contract passed: immutable actions, verified downloads, narrow writes, "
+        "weekly Typst compat is not a pull request check"
+    )
     return 0
 
 

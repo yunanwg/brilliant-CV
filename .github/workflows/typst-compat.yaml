@@ -1,0 +1,78 @@
+name: Typst compatibility
+
+# Weekly compile of every starter profile (CV and letter).
+# scripts/typst_compat.py selects the versions:
+#   - every typst-version pin in .github/workflows/compile.yaml
+#   - the latest stable typst/typst release
+#   - the latest prerelease, only when it is newer than that stable release
+#
+# Runs on a weekly schedule and on manual dispatch. Pull requests and branch
+# pushes do not run this workflow, so it is not a required status check.
+# A failure fails this run and alerts through GitHub Actions notifications.
+# This file does not change branch protection or repository settings.
+
+on:
+  schedule:
+    # Monday 06:17 UTC. GitHub runs scheduled workflows from the default branch.
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    name: Resolve Typst versions
+    runs-on: ubuntu-latest
+    outputs:
+      versions: ${{ steps.versions.outputs.versions }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Select pinned, stable, and prerelease versions
+        id: versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp "repos/typst/typst/releases?per_page=100" \
+            > "$RUNNER_TEMP/typst-releases.json"
+          python3 scripts/typst_compat.py versions \
+            --releases "$RUNNER_TEMP/typst-releases.json" \
+            --compile-workflow .github/workflows/compile.yaml \
+            | tee "$RUNNER_TEMP/typst-versions.json"
+          {
+            echo "versions<<TYPST_VERSIONS_END"
+            cat "$RUNNER_TEMP/typst-versions.json"
+            echo "TYPST_VERSIONS_END"
+          } >> "$GITHUB_OUTPUT"
+
+  compile:
+    name: starters (${{ matrix.version }})
+    needs: resolve
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.resolve.outputs.versions) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: typst-community/setup-typst@fbac17edf51dfb2f55acc53e0519c58fc4c9f597 # v5
+        with:
+          typst-version: ${{ matrix.version }}
+          allow-prereleases: ${{ matrix.prerelease }}
+
+      - name: Assemble exact package payload
+        run: python3 scripts/release_contract.py assemble "$RUNNER_TEMP/package"
+
+      - name: Fresh-init CV and letter for every profile
+        run: python3 scripts/release_contract.py smoke "$RUNNER_TEMP/package"

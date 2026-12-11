@@ -105,6 +105,7 @@ release-contract-self-test:
 # Check immutable CI inputs and narrow automation write boundaries.
 ci-contract-check:
     @python3 scripts/check_ci_contract.py
+    @python3 scripts/test_typst_compat.py
 
 # Assemble exactly what Typst Universe receives, then compile every starter.
 package-check:

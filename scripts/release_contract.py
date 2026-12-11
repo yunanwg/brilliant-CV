@@ -415,6 +415,18 @@ def typst_version() -> str:
     return run(["typst", "--version"], capture=True).stdout.strip()
 
 
+def starter_profiles(project: Path) -> list[str]:
+    """Sorted ids for ``profile_<id>/metadata.toml`` directories under project."""
+    names = sorted(
+        path.name.removeprefix("profile_")
+        for path in project.glob("profile_*")
+        if path.is_dir() and (path / "metadata.toml").is_file()
+    )
+    if not names:
+        raise ContractError(f"no starter profiles in {project}")
+    return names
+
+
 def smoke(package_dir: Path) -> None:
     package_dir = package_dir.resolve()
     check_payload(package_dir)
@@ -439,10 +451,11 @@ def smoke(package_dir: Path) -> None:
             ]
         )
 
+        profiles = starter_profiles(ROOT / "template")
         for entrypoint in ("cv.typ", "letter.typ"):
             if not (project / entrypoint).is_file():
                 raise ContractError(f"fresh init did not create {entrypoint}")
-            for profile in ("en", "de", "fr", "it", "zh"):
+            for profile in profiles:
                 output = temporary / f"{entrypoint.removesuffix('.typ')}-{profile}.pdf"
                 run(
                     [
@@ -487,7 +500,8 @@ def smoke(package_dir: Path) -> None:
                 ]
             )
     print(
-        "Fresh-init smoke passed: CV + letter, 5 profiles, AGENTS.md subfolder "
+        "Fresh-init smoke passed: CV + letter, "
+        f"{len(profiles)} profiles ({', '.join(profiles)}), AGENTS.md subfolder "
         f"workflow, {typst_version()}"
     )
 
