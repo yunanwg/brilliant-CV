@@ -5,7 +5,8 @@
 # These are cross-cutting invariants that are cheaper to check with a script
 # than to remember as prose. Each guard prints a clear pass/fail line; the
 # script exits non-zero if any guard fails. Requires only bash + python3
-# stdlib (tomllib) — no typst, no tytanic, no Docker.
+# stdlib (tomllib) and git for the visual-diff report test — no typst, no
+# tytanic, no Docker.
 #
 #   (a) Determinism guard — no `datetime.today` in any test fixture (it
 #       would flip the letter() date every day and flap visual refs).
@@ -312,6 +313,17 @@ if [[ -z "$parts_check" ]]; then
 else
   fail "style parts disagree:"
   printf '%s\n' "$parts_check" | sed 's/^/       /' >&2
+fi
+
+echo
+echo "Guard: visual diff report"
+
+# scripts/visual_diff_report.py builds the CI review page. Its tests are
+# Python and git only, so they run here with the other host-side checks.
+if python3 scripts/test_visual_diff_report.py; then
+  pass "visual diff report script"
+else
+  fail "visual diff report script — python3 scripts/test_visual_diff_report.py"
 fi
 
 echo
