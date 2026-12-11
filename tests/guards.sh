@@ -355,24 +355,35 @@ if source_length is None:
 elif source_length != schema_length:
     problems.append("part size regex differs from the schema length pattern")
 
-colors = re.search(r"#let _awesome-colors = \((.*?)\)", styles, re.S)
+colors = re.search(r"#let _awesome-colors = \((.*?)\n\)", styles, re.S)
 names = re.findall(r"(?m)^\s*([A-Za-z0-9_-]+):", colors.group(1)) if colors else []
 awesome = schema["properties"]["layout"]["properties"]["awesome_color"]["pattern"]
 fill = schema["definitions"]["textPart"]["properties"]["fill"]["pattern"]
+
+
+def named_colors(pattern):
+    if not (pattern.startswith("^(") and pattern.endswith(")$")):
+        return None
+    return [alt for alt in pattern[2:-2].split("|") if not alt.startswith("#")]
+
+
+schema_names = named_colors(awesome)
 if awesome != fill:
     problems.append("[layout] awesome_color and text-part fill patterns differ")
-prefix = "^(" + "|".join(names) + "|"
 if not names:
     problems.append("could not read _awesome-colors from src/utils/styles.typ")
-elif not (awesome.startswith(prefix) and awesome.endswith(")$")):
+elif schema_names is None or names != schema_names:
     problems.append(
-        "schema color names differ from _awesome-colors: " + ", ".join(names)
+        "schema color names differ from _awesome-colors: "
+        + ", ".join(names)
+        + " vs "
+        + ", ".join(schema_names or [])
     )
 
 source_hex = typst_string(parts, "hex")
 if source_hex is None:
     problems.append("could not read the fill hex regex from src/utils/parts.typ")
-elif names and awesome.startswith(prefix) and awesome.endswith(")$"):
+elif schema_names is not None:
     typst_hex = re.compile(source_hex)
     schema_color = re.compile(awesome)
     samples = (
