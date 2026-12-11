@@ -65,6 +65,11 @@ letter_footer = "Cover letter"
         # false hides all company/organisation logos in entries
         display_logo = true
 
+        # Absolute width of the logo column in cv-entry and cv-entry-start,
+        # for example "8mm". Use it for wide logos, or for a CV with columns.
+        # If you omit it, the package keeps its default logo column of 4%.
+        # logo_width = "8mm"
+
     [layout.section]
         # How the section title is highlighted:
         #   "first-letters" (default) - first N grapheme clusters in accent color, rest in black (Latin convention)

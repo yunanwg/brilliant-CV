@@ -650,6 +650,8 @@
   )
 
   let display-logo = metadata.layout.entry.display_logo
+  // Absolute width from `logo_width`; without it, keep the 4% default.
+  let logo-width = eval(metadata.layout.entry.at("logo_width", default: "4%"))
   let society-first-setting = metadata.layout.entry.display_entry_society_first
 
   v(before-entry-skip)
@@ -712,7 +714,10 @@
       gutter: 6pt,
       align: (x, y) => if x == 1 { right } else { auto },
       grid(
-        columns: (if display-logo and logo != "" { 4% } else { 0% }, 1fr),
+        columns: (
+          if display-logo and logo != "" { logo-width } else { 0% },
+          1fr,
+        ),
         inset: 0pt,
         stroke: 0pt,
         align: horizon,
@@ -732,7 +737,7 @@
   } else if entry-type == "start" {
     if display-logo and logo != "" {
       grid(
-        columns: (4%, 1fr, date-width),
+        columns: (logo-width, 1fr, date-width),
         inset: 0pt,
         stroke: 0pt,
         gutter: 6pt,
