@@ -330,7 +330,11 @@ echo "Guard: value space (lengths and awesome colors)"
 value_check=$(python3 - <<'PYEOF'
 import json
 import re
+import sys
 from pathlib import Path
+
+sys.path.insert(0, "scripts")
+from awesome_colors import awesome_color_keys, color_name_errors
 
 problems = []
 schema = json.loads(Path("template/metadata.toml.schema.json").read_text(encoding="utf-8"))
@@ -355,8 +359,7 @@ if source_length is None:
 elif source_length != schema_length:
     problems.append("part size regex differs from the schema length pattern")
 
-colors = re.search(r"#let _awesome-colors = \((.*?)\n\)", styles, re.S)
-names = re.findall(r"(?m)^\s*([A-Za-z0-9_-]+):", colors.group(1)) if colors else []
+names = awesome_color_keys(styles)
 awesome = schema["properties"]["layout"]["properties"]["awesome_color"]["pattern"]
 fill = schema["definitions"]["textPart"]["properties"]["fill"]["pattern"]
 
@@ -370,15 +373,10 @@ def named_colors(pattern):
 schema_names = named_colors(awesome)
 if awesome != fill:
     problems.append("[layout] awesome_color and text-part fill patterns differ")
-if not names:
-    problems.append("could not read _awesome-colors from src/utils/styles.typ")
-elif schema_names is None or names != schema_names:
-    problems.append(
-        "schema color names differ from _awesome-colors: "
-        + ", ".join(names)
-        + " vs "
-        + ", ".join(schema_names or [])
-    )
+if schema_names is None:
+    problems.append("could not read color names from the schema pattern")
+else:
+    problems.extend(color_name_errors(names, schema_names))
 
 source_hex = typst_string(parts, "hex")
 if source_hex is None:
@@ -452,6 +450,17 @@ if [[ -z "$preview_check" ]]; then
 else
   fail "preview gallery disagrees:"
   printf '%s\n' "$preview_check" | sed 's/^/       /' >&2
+fi
+
+echo
+echo "Guard: awesome color parser"
+
+# The value-space guard uses scripts/awesome_colors.py. These tests are
+# Python only, so they run here with the other host-side checks.
+if python3 scripts/test_awesome_colors.py; then
+  pass "awesome color parser"
+else
+  fail "awesome color parser — python3 scripts/test_awesome_colors.py"
 fi
 
 echo
