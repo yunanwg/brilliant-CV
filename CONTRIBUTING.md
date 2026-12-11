@@ -196,8 +196,10 @@ week. It uses the Typst versions pinned in `.github/workflows/compile.yaml`,
 the latest stable Typst release, and the latest prerelease when that
 prerelease is newer than the latest stable. The workflow runs on that weekly
 schedule and can be started manually. Pull requests and branch pushes do not
-run it, so a failure is not a merge check. GitHub's notification for the
-failed run is the alert.
+run it, so a failure is not a merge check. The run still fails. A scheduled
+failure also opens one issue, or updates that issue while it stays open. The
+issue names the failing Typst versions and links to the run. It does not
+block pull requests. A manual run does not open an issue.
 
 Only that verified payload is uploaded and copied into the Typst Universe
 submission. The publish job creates the GitHub Release as its last step.
