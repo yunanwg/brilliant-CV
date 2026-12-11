@@ -28,7 +28,7 @@ if [[ $# -ge 1 ]]; then
     PROFILES=("$@")
 else
     # English is the Latin baseline, French adds accented Latin, Chinese
-    # exercises the CJK path. Keep in sync with the README gallery.
+    # exercises the CJK path.
     PROFILES=(en fr zh)
 fi
 

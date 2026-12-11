@@ -1,7 +1,3 @@
-/*
- * Functions for the cover letter template
- */
-
 #import "./utils/styles.typ": _awesome-colors, _set-accent-color
 #import "./utils/injection.typ": _inject
 #import "./utils/parts.typ": _part, _resolve-parts
@@ -21,7 +17,6 @@
 
   let accent-color = _set-accent-color(awesome-colors, metadata)
 
-  // Keyword injection (consistent with CV)
   let inject = metadata.at("inject", default: (:))
   let custom-ai-prompt-text = inject.at("custom_ai_prompt_text", default: none)
   let keywords = inject.at("injected_keywords_list", default: ())
@@ -88,7 +83,6 @@
 }
 
 #let _letter-footer(metadata) = {
-  // Parameters
   let sender-name = _display-name(metadata)
   let letter-footer-text = metadata.at("letter_footer", default: "")
   let display-footer = metadata
@@ -100,7 +94,6 @@
     return none
   }
 
-  // Styles
   let parts = _resolve-parts(metadata)
   let footer-style(str) = _part(
     "footer",

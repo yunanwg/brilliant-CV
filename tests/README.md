@@ -71,7 +71,9 @@ A few cross-cutting invariants are cheap to check mechanically and easy to lose 
 - **Starter persona** — fails if an entry in `template/assets/publications.bib` does not list "Doe, John" as an author (see "Starter profile content is read as facts" in AGENTS.md).
 - **Thumbnail** — fails if `thumbnail.png` is not byte-identical to `docs/previews/cv-en.png`, or breaks the Typst Universe rules (longer edge ≥ 1080 px, ≤ 3 MiB). `just previews` regenerates both.
 
-`just test`, `just test-fast`, and CI all run `bash tests/guards.sh` after the tytanic/panic suites. It needs bash, python3, and git, and no typst, tytanic, or Docker, so it's the cheapest thing to run first when chasing a failure. It also runs `python3 scripts/test_visual_diff_report.py`.
+`just test`, `just test-fast`, and CI all run `bash tests/guards.sh` after the tytanic/panic suites. `just verify` runs `just test-fast`, so it runs the same script. It needs bash, python3, and git, and no typst, tytanic, or Docker, so it's the cheapest thing to run first when chasing a failure. The script runs `python3 scripts/test_visual_diff_report.py` and `python3 scripts/test_awesome_colors.py`; either failure fails the script, and so the pull request.
+
+A guard that parses `.typ`, `.toml`, or nested syntax lives in Python under `scripts/`, with a positive case and a negative case (a drifted or mutated input). `tests/guards.sh` stays for simple file and command checks, and calls those Python tests so every pull request runs them.
 
 ## Visual diffs in CI
 

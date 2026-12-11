@@ -21,6 +21,11 @@
 #   (f) Style-parts guard — every part in src/utils/parts.typ is in the
 #       schema, the profile_en comment, and the cv()/letter() doc-comments,
 #       and the schema lists no other part.
+#   (g) Value-space guard — the part-size regex matches the schema length
+#       pattern, and awesome color names plus hex samples match
+#       [layout] awesome_color and text-part fill.
+#   (h) Preview-gallery guard — the default profiles in
+#       scripts/render_previews.sh are the README gallery, in that order.
 #   (c) Starter-persona guard — every entry in the starter bibliography
 #       lists John Doe as an author (see "Starter profile content is read
 #       as facts" in AGENTS.md).
@@ -313,6 +318,149 @@ if [[ -z "$parts_check" ]]; then
 else
   fail "style parts disagree:"
   printf '%s\n' "$parts_check" | sed 's/^/       /' >&2
+fi
+
+echo
+echo "Guard: value space (lengths and awesome colors)"
+
+# --- (g) Value-space guard ---------------------------------------------------
+#
+# [layout.parts] size uses the schema's length pattern, and fill accepts the
+# same colors as [layout] awesome_color.
+value_check=$(python3 - <<'PYEOF'
+import json
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, "scripts")
+from awesome_colors import awesome_color_keys, color_name_errors
+
+problems = []
+schema = json.loads(Path("template/metadata.toml.schema.json").read_text(encoding="utf-8"))
+parts = Path("src/utils/parts.typ").read_text(encoding="utf-8")
+styles = Path("src/utils/styles.typ").read_text(encoding="utf-8")
+
+
+def typst_string(source, name):
+    match = re.search(
+        rf'let {name} = regex\("((?:\\.|[^"\\])*)"\)',
+        source,
+    )
+    if match is None:
+        return None
+    return bytes(match.group(1), "utf-8").decode("unicode_escape")
+
+
+schema_length = schema["definitions"]["length"]["pattern"]
+source_length = typst_string(parts, "pattern")
+if source_length is None:
+    problems.append("could not read the length regex from src/utils/parts.typ")
+elif source_length != schema_length:
+    problems.append("part size regex differs from the schema length pattern")
+
+names = awesome_color_keys(styles)
+awesome = schema["properties"]["layout"]["properties"]["awesome_color"]["pattern"]
+fill = schema["definitions"]["textPart"]["properties"]["fill"]["pattern"]
+
+
+def named_colors(pattern):
+    if not (pattern.startswith("^(") and pattern.endswith(")$")):
+        return None
+    return [alt for alt in pattern[2:-2].split("|") if not alt.startswith("#")]
+
+
+schema_names = named_colors(awesome)
+if awesome != fill:
+    problems.append("[layout] awesome_color and text-part fill patterns differ")
+if schema_names is None:
+    problems.append("could not read color names from the schema pattern")
+else:
+    problems.extend(color_name_errors(names, schema_names))
+
+source_hex = typst_string(parts, "hex")
+if source_hex is None:
+    problems.append("could not read the fill hex regex from src/utils/parts.typ")
+elif schema_names is not None:
+    typst_hex = re.compile(source_hex)
+    schema_color = re.compile(awesome)
+    samples = (
+        "#abc",
+        "#ABC",
+        "#aabbcc",
+        "#AABBCC",
+        "#ab",
+        "#abcd",
+        "#gg0000",
+        "#",
+    )
+    drifted = [
+        sample
+        for sample in samples
+        if bool(typst_hex.fullmatch(sample)) != bool(schema_color.fullmatch(sample))
+    ]
+    if drifted:
+        problems.append("hex samples differ: " + ", ".join(drifted))
+
+print("\n".join(problems))
+PYEOF
+)
+if [[ -z "$value_check" ]]; then
+  pass "part lengths and awesome colors agree with the schema"
+else
+  fail "value space disagrees:"
+  printf '%s\n' "$value_check" | sed 's/^/       /' >&2
+fi
+
+echo
+echo "Guard: preview gallery (default profiles match the README)"
+
+# --- (h) Preview-gallery guard ----------------------------------------------
+#
+# scripts/render_previews.sh renders en, fr, and zh unless the caller passes
+# profiles. Those defaults are the README gallery.
+preview_check=$(python3 - <<'PYEOF'
+import re
+from pathlib import Path
+
+problems = []
+script = Path("scripts/render_previews.sh").read_text(encoding="utf-8")
+match = re.search(
+    r"(?m)^[ \t]*PROFILES=\(([a-z0-9-]+(?:[ \t]+[a-z0-9-]+)*)\)",
+    script,
+)
+profiles = match.group(1).split() if match else []
+readme = Path("README.md").read_text(encoding="utf-8")
+gallery = re.findall(r"docs/previews/cv-([a-z0-9-]+)\.png", readme)
+if not profiles:
+    problems.append("could not read default PROFILES from scripts/render_previews.sh")
+if profiles != gallery:
+    problems.append(
+        "README gallery ("
+        + " ".join(gallery)
+        + ") differs from render_previews.sh ("
+        + " ".join(profiles)
+        + ")"
+    )
+print("\n".join(problems))
+PYEOF
+)
+if [[ -z "$preview_check" ]]; then
+  pass "preview profiles match the README gallery"
+else
+  fail "preview gallery disagrees:"
+  printf '%s\n' "$preview_check" | sed 's/^/       /' >&2
+fi
+
+echo
+echo "Guard: awesome color parser"
+
+# The value-space guard uses scripts/awesome_colors.py. These tests are
+# Python only, so they run here with the other host-side checks.
+if python3 scripts/test_awesome_colors.py; then
+  pass "awesome color parser"
+else
+  fail "awesome color parser — python3 scripts/test_awesome_colors.py"
 fi
 
 echo
