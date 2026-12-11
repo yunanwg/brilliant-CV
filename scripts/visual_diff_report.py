@@ -2,7 +2,7 @@
 """Build a review page for tytanic visual diffs and reference PNG updates.
 
 Tytanic exports ``tests/<id>/diff/<page>.png`` for every persistent test.
-A passing page is blank (channel values of at most 1, the package's
+A passing page is blank (channel values no greater than the package's
 ``max-delta``). Only a page with a stronger difference is listed, and that
 PNG is copied unchanged. A pull request that updates
 ``tests/**/ref/*.png`` can still pass, so those pages are differenced here
@@ -34,7 +34,6 @@ _REF_PNG = re.compile(r"^tests(?:/[^/]+)+/ref/([^/]+)\.png$")
 _REV = re.compile(r"^(?:[0-9a-fA-F]{7,64}|HEAD(?:~\d+)?|origin/[A-Za-z0-9._/-]+)$")
 _PAGE = re.compile(r"[A-Za-z0-9._-]+")
 _MAX_PIXELS = 40_000_000
-# typst.toml default.max-delta: a channel distance of 1 is not a failure.
 _MAX_DELTA = 1
 
 

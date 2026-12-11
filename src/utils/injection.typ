@@ -1,7 +1,3 @@
-/*
-A module containing the injection logic for the AI prompt and keywords.
-*/
-
 /// Compose injection text without layout side effects.
 /// -> str
 #let _compose-injection-text(

@@ -20,12 +20,10 @@
 /// which is the society or the title depending on
 /// `display_entry_society_first`.
 #let _part-names = (
-  // CV header
   "name-first",
   "name-last",
   "header-info",
   "header-quote",
-  // Sections and entries
   "section-title",
   "entry-primary",
   "entry-primary-aside",
@@ -33,7 +31,6 @@
   "entry-secondary-aside",
   "entry-description",
   "entry-tag",
-  // Skills, honors, publications
   "skill-type",
   "skill-info",
   "skill-tag",
@@ -42,14 +39,12 @@
   "honor-issuer",
   "honor-location",
   "publication",
-  // Cover letter
   "letter-sender-name",
   "letter-sender-address",
   "letter-recipient-name",
   "letter-recipient-address",
   "letter-date",
   "letter-subject",
-  // CV and cover letter
   "footer",
 )
 
@@ -59,15 +54,13 @@
 #let _parse-part-value(part, key, value, awesome-colors) = {
   let where = "[layout.parts." + part + "] " + key
   if key == "size" {
-    // Same pattern as the schema's `length`; checked before eval so a bad
-    // value reports itself instead of an eval error.
+    // Checked before eval so a bad value reports itself instead of an eval error.
     let pattern = regex("^(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?(?:pt|mm|cm|in|em)$")
     if type(value) != str or value.match(pattern) == none {
       panic(where + " must be a length such as \"11pt\", got " + repr(value))
     }
     eval(value)
   } else if key == "fill" {
-    // Same value space as the schema and [layout] awesome_color.
     let hex = regex("^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
     if (
       type(value) != str

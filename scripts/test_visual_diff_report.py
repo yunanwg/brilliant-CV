@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import re
 import struct
 import subprocess
 import tempfile
@@ -29,6 +30,14 @@ def main() -> None:
     test_rejects_a_bad_revision()
     test_refuses_to_replace_tracked_trees()
     test_shipped_references_decode()
+    test_max_delta_matches_manifest()
+
+
+def test_max_delta_matches_manifest() -> None:
+    text = (ROOT / "typst.toml").read_text(encoding="utf-8")
+    match = re.search(r"(?m)^default\.max-delta = (\d+)\s*$", text)
+    assert match is not None
+    assert report._MAX_DELTA == int(match.group(1))
 
 
 def test_roundtrip_and_filters() -> None:

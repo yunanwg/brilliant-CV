@@ -1,7 +1,4 @@
 // expected: 'inject_keywords' has been removed since v3
-//
-// Asserts src/lib.typ:164 panics inside letter() when the v2
-// inject_keywords boolean is present.
 
 #import "/src/lib.typ": letter
 #import "/tests/common.typ": minimal-metadata
