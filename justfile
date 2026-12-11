@@ -115,6 +115,16 @@ package-check:
     python3 scripts/release_contract.py assemble "$PACKAGE_DIR"
     python3 scripts/release_contract.py smoke "$PACKAGE_DIR"
 
+# Fast local verification. No Docker and no visual regression tests.
+# Same commands the non-Docker CI jobs already run:
+#   docs-check — schema-check, docs-generate, test_check_docs_snippets.py,
+#     check_docs_snippets.py
+#   test-fast — tytanic units, panic fixtures, guards
+#   check-version — release_contract.py check-version
+#   release-contract-self-test — test_release_contract.py
+#   ci-contract-check — check_ci_contract.py and test_typst_compat.py
+verify: docs-check test-fast check-version release-contract-self-test ci-contract-check
+
 # Full pre-release contract. Tag only after this passes on the version-bump PR.
 verify-release: check-version release-contract-self-test ci-contract-check schema-check docs-check test fmt-check package-check
 
