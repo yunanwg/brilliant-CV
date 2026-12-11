@@ -28,6 +28,9 @@ You must also flatten the v3 `[lang.<code>]` structure to top-level fields. When
 
 **3. Update your `cv.typ`:**
 
+<!-- Before and after share this fence. The v3 half reads ./metadata.toml, which the v4 starter does not ship. -->
+<!-- docs-check: skip -->
+
 ```typ
 // Before (v3)
 #import "@preview/brilliant-cv:3.3.0": cv

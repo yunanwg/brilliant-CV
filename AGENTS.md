@@ -59,8 +59,8 @@ Users point their own agents at a fresh `typst init` folder, and those agents tr
 
 John Doe co-authors every entry in `template/assets/publications.bib`. When you edit a date or a role, check every profile that contains it.
 
-### Typst snippets in `docs/` are compile-tested by hand, not by CI
-`just docs-check` compiles the snippets in the generated `api-reference.md` only. For a snippet you write anywhere else in `docs/`, drop it into a temp `.typ`, set up `cv-metadata.update(minimal-metadata)` from `tests/common.typ`, and run `typst compile --root . <file>` inside the test image. Don't ship code from memory — take every public function name and parameter from the actual signature in `src/`, and match the file you check against the import the snippet uses.
+### Typst snippets in `docs/` are compile-tested
+`just docs-check` compiles every Typst fence under `docs/web/docs/`. Generated examples in `api-reference.md` compile against `minimal-metadata`. Hand-written examples compile as if they lived in `template/`: `metadata` is loaded from `profile_en/metadata.toml`, and `cv-metadata.update` installs it, so paths such as `assets/` and `profile_en/` resolve the way they do in the starter. A fence that is not a program needs `<!-- docs-check: skip -->` as the last non-empty line above it. The v3/v4 migration sample is one. Don't ship code from memory — take every public function name and parameter from the actual signature in `src/`, and match the file you check against the import the snippet uses.
 
 ### Visual tests are pixel-deterministic because they run in Docker
 Refs are generated in `tests/Dockerfile` on both maintainer machines and CI, so there is no cross-OS noise to absorb. `just test-fast` skipping the visual suite is the main way a regression slips through locally. CJK regression tests use Noto Sans CJK SC (Linux baseline) instead of macOS Heiti SC — Heiti SC visual fidelity is verified manually by the maintainer with `just dev`. See `tests/README.md` for the full layout.

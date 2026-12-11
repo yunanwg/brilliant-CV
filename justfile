@@ -139,8 +139,9 @@ docs-generate:
     done
     echo "✅ docs sources generated"
 
-# Regenerate the API reference and compile every public Typst example.
+# Regenerate the API reference and compile every Typst example in the docs.
 docs-check: schema-check docs-generate
+    @python3 scripts/test_check_docs_snippets.py
     @python3 scripts/check_docs_snippets.py
 
 # Serve documentation site locally

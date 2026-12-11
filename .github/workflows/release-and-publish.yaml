@@ -35,6 +35,7 @@ jobs:
       - name: Test release guards
         run: |
           python3 scripts/test_release_contract.py
+          python3 scripts/test_check_docs_snippets.py
           python3 scripts/check_ci_contract.py
 
       - name: Validate shipped metadata schema
