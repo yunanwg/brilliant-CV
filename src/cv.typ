@@ -325,11 +325,7 @@
   custom-icons,
   header-info,
 ) = {
-  // Parameters
   let header-alignment = eval(metadata.layout.header.header_align)
-  // Schema validation (incl. v2 inject migration guard) happens at the
-  // cv() / letter() entry point, so by the time we read inject here it's
-  // already been verified to not contain v2 keys.
   let inject = metadata.at("inject", default: (:))
   let custom-ai-prompt-text = inject.at("custom_ai_prompt_text", default: none)
   let keywords = inject.at("injected_keywords_list", default: ())
@@ -348,9 +344,6 @@
   ))
   let accent-color = _set-accent-color(_awesome-colors, metadata)
 
-  // display_name overrides the Latin split (first light + last bold) with a
-  // single styled string. Use this for CJK profiles or any profile where the
-  // split feels wrong.
   let display-name = _display-name-override(metadata)
 
   let rendered-header-info = if header-info == auto {
@@ -363,13 +356,11 @@
     header-info
   }
 
-  // Injection
   _inject(
     custom-ai-prompt-text: custom-ai-prompt-text,
     keywords: keywords,
   )
 
-  // Create styles
   let styles = _header-styles(
     header-font,
     regular-colors,
@@ -378,7 +369,6 @@
     _resolve-parts(metadata),
   )
 
-  // Create components
   let name-section = _make-header-name-section(
     styles,
     display-name,
@@ -394,7 +384,6 @@
     profile-photo-radius,
   )
 
-  // Render header
   if display-profile-photo and profile-photo != none {
     _make-header(
       (name-section, photo-section),
@@ -415,7 +404,6 @@
 /// - metadata (array): the metadata read from the TOML file.
 /// -> content
 #let _cv-footer(metadata) = {
-  // Parameters
   let name = _display-name(metadata)
   let footer-text = metadata.at("cv_footer", default: "")
   let display-page-counter = metadata
@@ -431,7 +419,6 @@
     return none
   }
 
-  // Styles
   let parts = _resolve-parts(metadata)
   let footer-style(str) = _part(
     "footer",
@@ -540,7 +527,6 @@
       } else if mode == "none" {
         section-title-style(title, color: black)
       } else {
-        // "first-letters" (default)
         let clusters = title.clusters()
         let split = calc.min(letters, clusters.len())
         let highlighted-text = clusters.slice(0, split).join()
@@ -556,13 +542,11 @@
   )
 }
 
-// Shipped default for `[layout] before_entry_skip`.
 #let _default-before-entry-skip = "1pt"
 
 /// Prepare common entry parameters
 /// -> dictionary
 #let _prepare-entry-params(metadata, awesome-colors, color: none) = {
-  // Common parameter calculations
   let accent-color = _resolve-accent-color(color, awesome-colors, metadata)
   let before-entry-skip = eval(metadata.layout.at(
     "before_entry_skip",
@@ -572,8 +556,6 @@
     "before_entry_description_skip",
     default: "1pt",
   ))
-  // Default date column width. Profiles whose locale needs more room
-  // (zh, fr, it, ...) should set [layout] date_width explicitly.
   let date-width = eval(metadata.layout.at("date_width", default: "3.6cm"))
 
   return (
@@ -653,13 +635,11 @@
   tags: (),
   metadata: metadata,
 ) = {
-  // Extract parameters
   let accent-color = params.accent-color
   let before-entry-skip = params.before-entry-skip
   let before-entry-description-skip = params.before-entry-description-skip
   let date-width = params.date-width
 
-  // Create styles
   let styles = _entry-styles(
     accent-color,
     before-entry-description-skip,
@@ -669,15 +649,12 @@
     )),
   )
 
-  // Layout settings
   let display-logo = metadata.layout.entry.display_logo
   let society-first-setting = metadata.layout.entry.display_entry_society_first
 
   v(before-entry-skip)
 
   if entry-type == "full" {
-    // Full entry layout (original cv-entry logic)
-    //
     // The entry is two stacked rows: a top row (title/society + date/location)
     // and a bottom row (the subtitle + its counterpart). A row is dropped only
     // when BOTH of its columns are empty, so a fully-missing title+date pair
@@ -753,9 +730,7 @@
     }
     _create-entry-tag-list(tags, styles.tag)
   } else if entry-type == "start" {
-    // Entry start layout (original cv-entry-start logic)
     if display-logo and logo != "" {
-      // With logo: 3-column layout
       grid(
         columns: (4%, 1fr, date-width),
         inset: 0pt,
@@ -770,7 +745,6 @@
         (styles.a2)(location),
       )
     } else {
-      // Without logo: 2-column layout (matches cv-entry alignment)
       grid(
         columns: (1fr, date-width),
         inset: 0pt,
@@ -789,7 +763,6 @@
         - before-entry-skip,
     )
   } else if entry-type == "continued" {
-    // Entry continued layout (original cv-entry-continued logic)
     // If the date contains a linebreak, use legacy side-to-side layout
     let multiple-dates
     if type(date) == content {

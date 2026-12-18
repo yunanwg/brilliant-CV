@@ -107,11 +107,13 @@ If existing composition is clear enough, prefer documenting that approach. If a 
    - Don’t remove template options without deprecation notes.
 4. **Run the checks**:
    ```bash
+   just verify      # fast local suite — docs snippets, compile-only tests, and the CI Python contract tests; no Docker visual suite
    just build       # compile the template once
    just test        # full suite — tytanic visual + panic shell smoke tests (Docker)
    just fmt-check   # typstyle gate (Docker; same image as CI)
    ```
    Tighter inner loops:
+   - `just verify` — `docs-check`, `test-fast`, and the Python contract tests CI runs outside Docker
    - `just test-fast` — compile-only tests (panics + units), runs natively, sub-second; needs `tt` + `typst` on PATH
    - `just test-filter 'components/*'` — visual subset, runs in Docker
    - `just test-update` — regenerate ref PNGs in Docker after intentional layout changes; review the new PNGs visually before committing
@@ -130,7 +132,7 @@ In scope: `index.md`, `getting-started.md`, `troubleshooting.md`, `scope.md`, `r
 
 Out of scope: `api-reference.md` and `configuration.md` come from source files. To change `api-reference.md`, edit the doc-comments in `src/`, then run `just docs-generate`. `configuration.md` includes `template/profile_en/metadata.toml` verbatim, so edit the comments in that file.
 
-Never rewrite code blocks, inline code, file paths, commands, config keys, or quoted errors. Reflow the prose around them. `just docs-check` does **not** gate these pages: it compiles the snippets in the generated `api-reference.md` only. Verify by diffing every code block and link target against the previous revision.
+Never rewrite code blocks, inline code, file paths, commands, config keys, or quoted errors. Reflow the prose around them. `just docs-check` compiles the Typst fences on these pages and the generated `api-reference.md`. A fence that is not a program has `<!-- docs-check: skip -->` as the last non-empty line above it. Verify by diffing every code block and link target against the previous revision.
 
 #### Terminology
 
@@ -184,10 +186,20 @@ The tag workflow fails closed unless all of these agree:
 - tag, manifest version, starter imports, and current documentation;
 - the tag commit and an immutable commit already present on `origin/main`;
 - the exact `typst.toml` package payload and its `exclude` contract;
-- fresh `typst init` builds of both CV and letter, for all five profiles, on
+- fresh `typst init` builds of both CV and letter, for every starter profile, on
   Typst 0.14.0 and 0.15.1;
 - schema, generated docs, public snippets, visual tests, panic tests, and
   formatting.
+
+`.github/workflows/typst-compat.yaml` repeats that fresh-init compile once a
+week. It uses the Typst versions pinned in `.github/workflows/compile.yaml`,
+the latest stable Typst release, and the latest prerelease when that
+prerelease is newer than the latest stable. The workflow runs on that weekly
+schedule and can be started manually. Pull requests and branch pushes do not
+run it, so a failure is not a merge check. The run still fails. A scheduled
+failure also opens one issue, or updates that issue while it stays open. The
+issue names the failing Typst versions and links to the run. It does not
+block pull requests. A manual run does not open an issue.
 
 Only that verified payload is uploaded and copied into the Typst Universe
 submission. The publish job creates the GitHub Release as its last step.

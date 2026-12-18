@@ -71,7 +71,18 @@ A few cross-cutting invariants are cheap to check mechanically and easy to lose 
 - **Starter persona** — fails if an entry in `template/assets/publications.bib` does not list "Doe, John" as an author (see "Starter profile content is read as facts" in AGENTS.md).
 - **Thumbnail** — fails if `thumbnail.png` is not byte-identical to `docs/previews/cv-en.png`, or breaks the Typst Universe rules (longer edge ≥ 1080 px, ≤ 3 MiB). `just previews` regenerates both.
 
-`just test`, `just test-fast`, and CI all run `bash tests/guards.sh` after the tytanic/panic suites. It has no external dependencies, so it's the cheapest thing to run first when chasing a failure.
+`just test`, `just test-fast`, and CI all run `bash tests/guards.sh` after the tytanic/panic suites. `just verify` runs `just test-fast`, so it runs the same script. It needs bash, python3, and git, and no typst, tytanic, or Docker, so it's the cheapest thing to run first when chasing a failure. The script runs `python3 scripts/test_visual_diff_report.py` and `python3 scripts/test_awesome_colors.py`; either failure fails the script, and so the pull request.
+
+A guard that parses `.typ`, `.toml`, or nested syntax lives in Python under `scripts/`, with a positive case and a negative case (a drifted or mutated input). `tests/guards.sh` stays for simple file and command checks, and calls those Python tests so every pull request runs them.
+
+## Visual diffs in CI
+
+The Test workflow writes a review report in two cases:
+
+- tytanic saved difference images under `tests/<id>/diff/` because a visual test failed
+- a pull request changes a `tests/**/ref/*.png` file, including when the tests pass
+
+The job summary lists each page. The `visual-diffs` artifact contains `index.html`, with the two pages and the difference side by side. Failure rows copy tytanic's PNGs unchanged. `tt run` also writes a difference image for a page that matched; a blank one (nothing past `max-delta`) is left out. Reference rows use the same absolute-difference blend tytanic uses: unchanged pixels are black, and a size mismatch is aligned to the top left. The report does not fail the job. On a clean run the summary says there is nothing to review, and no artifact is uploaded. The raw `tytanic-diffs` artifact is still uploaded when the job fails.
 
 ## Adding a test
 

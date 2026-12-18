@@ -1,7 +1,6 @@
 // Regression: cover letter for the English profile. The `date:` parameter
 // must be passed explicitly because letter() defaults to
-// datetime.today().display() which would flip the ref every day (see
-// src/lib.typ:125).
+// datetime.today().display(), which would flip the ref every day.
 
 #import "/src/lib.typ": letter
 

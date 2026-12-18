@@ -26,6 +26,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        id: checkout
         with:
           persist-credentials: false
 
@@ -60,6 +61,34 @@ jobs:
             -v "$PWD:/workspace" \
             brilliant-cv-test \
             typstyle --check src template tests
+
+      # The pull request checkout is a shallow merge commit, so the base
+      # images are not in the clone until this fetch. A failed fetch does
+      # not fail the job: the report says the comparison was skipped.
+      - name: Fetch pull request base
+        if: always() && github.event_name == 'pull_request' && steps.checkout.outcome == 'success'
+        continue-on-error: true
+        run: git fetch --no-tags --depth=1 origin "${{ github.event.pull_request.base.sha }}"
+
+      - name: Write visual diff report
+        if: always() && steps.checkout.outcome == 'success'
+        env:
+          VISUAL_DIFF_BASE: ${{ github.event.pull_request.base.sha }}
+          VISUAL_DIFF_EVENT: ${{ github.event_name }}
+        run: |
+          if [[ "$VISUAL_DIFF_EVENT" == "pull_request" && -n "$VISUAL_DIFF_BASE" ]]; then
+            python3 scripts/visual_diff_report.py --summary "$GITHUB_STEP_SUMMARY" --base "$VISUAL_DIFF_BASE"
+          else
+            python3 scripts/visual_diff_report.py --summary "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload visual diff report
+        if: always() && steps.checkout.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: visual-diffs
+          path: visual-diff-report
+          if-no-files-found: ignore
 
       - name: Upload diff PNGs on test failure
         if: failure()

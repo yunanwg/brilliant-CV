@@ -107,11 +107,261 @@ def docs_deploy_errors(docs: str, release: str) -> list[str]:
     return errors
 
 
+def on_block(text: str) -> str:
+    """Lines belonging to a top-level ``on:`` mapping."""
+    lines = text.splitlines()
+    start = next((index for index, line in enumerate(lines) if line == "on:"), None)
+    if start is None:
+        return ""
+    block: list[str] = []
+    for line in lines[start + 1 :]:
+        if line and not line[0].isspace() and not line.startswith("#"):
+            break
+        block.append(line)
+    return "\n".join(block)
+
+
+def compat_workflow_errors(text: str) -> list[str]:
+    """The weekly Typst compile must stay off the pull-request path."""
+    errors: list[str] = []
+    block = on_block(text)
+    if not block:
+        errors.append("typst compatibility workflow is missing an on: block")
+    elif not re.search(r"(?m)^[ \t]+schedule:\s*$", block) or not re.search(
+        r"(?m)^[ \t]+-[ \t]+cron:\s+", block
+    ):
+        errors.append("typst compatibility workflow must be scheduled with cron")
+    if re.search(r"(?m)^[ \t]*pull_request\s*:", text):
+        errors.append("typst compatibility workflow must not run on pull_request")
+    if re.search(r"(?m)^[ \t]*push\s*:", text):
+        errors.append("typst compatibility workflow must not run on push")
+    required = (
+        "scripts/typst_compat.py versions",
+        "--compile-workflow .github/workflows/compile.yaml",
+        "scripts/typst_compat.py failure-issue",
+        "github.event_name == 'schedule'",
+        "scripts/release_contract.py assemble",
+        "scripts/release_contract.py smoke",
+        "allow-prereleases:",
+        "contents: read",
+    )
+    for snippet in required:
+        if snippet not in text:
+            errors.append(f"typst compatibility workflow is missing: {snippet}")
+    if not re.search(r"(?m)^[ \t]*issues:\s+write\s*$", text):
+        errors.append("typst compatibility workflow must grant issues: write")
+    if not re.search(r"(?m)^[ \t]*actions:\s+read\s*$", text):
+        errors.append("typst compatibility workflow must grant actions: read")
+    for scope in re.findall(r"(?m)^[ \t]*([a-z-]+):\s+write\s*$", text):
+        if scope != "issues":
+            errors.append(f"typst compatibility workflow must not request {scope}: write")
+    return errors
+
+
+def issues_write_scope_errors(workflow_texts: list[tuple[str, str]]) -> list[str]:
+    """``issues: write`` stays on the weekly Typst compatibility workflow."""
+    errors: list[str] = []
+    for name, text in workflow_texts:
+        if name == "typst-compat.yaml":
+            continue
+        if re.search(r"(?m)^[ \t]*issues:\s+write\s*$", text):
+            errors.append(
+                f"{name}: issues: write belongs only on the Typst compatibility workflow"
+            )
+    return errors
+
+
+RELEASE_WORKFLOW = ".github/workflows/release-and-publish.yaml"
+PUBLIC_COMMENT_WORKFLOW = ".github/workflows/claude-code-review.yml"
+ISSUES_WRITE_WORKFLOW = ".github/workflows/typst-compat.yaml"
+PROTECTED_PUSH = re.compile(
+    r"(?:^|[/:\s\"'=])(?:main|master)(?:$|[\s\"'])|--tags\b|refs/tags"
+)
+# Commands the pull-request workflows must keep. `just verify` is the fast
+# local subset; test.yaml is the arm64 visual suite that subset does not run.
+PR_SUITE = {
+    ".github/workflows/compile.yaml": (
+        "pull_request:",
+        "scripts/release_contract.py check-version",
+        "scripts/test_release_contract.py",
+        "scripts/test_check_docs_snippets.py",
+        "scripts/test_typst_compat.py",
+        "scripts/check_ci_contract.py",
+        "scripts/release_contract.py assemble",
+        "scripts/release_contract.py smoke",
+    ),
+    ".github/workflows/test.yaml": (
+        "pull_request:",
+        "ubuntu-24.04-arm",
+        "bash tests/guards.sh",
+        "tt run --no-fail-fast",
+        "bash tests/panics/run.sh",
+        "bash tests/query/run.sh",
+        "bash tests/text/run.sh",
+        "bash tests/pdfua/run.sh",
+        "typstyle --check src template tests",
+    ),
+    ".github/workflows/documentation.yaml": (
+        "pull_request:",
+        "scripts/check_metadata_schema.py",
+        "docs/web/generate-api-reference.py",
+        "scripts/test_check_docs_snippets.py",
+        "scripts/check_docs_snippets.py",
+    ),
+}
+
+
+def logical_lines(text: str) -> list[str]:
+    """Join backslash-continued lines so one shell command is one check."""
+    joined: list[str] = []
+    pending = ""
+    for line in text.splitlines():
+        if pending:
+            line = pending + line.lstrip()
+            pending = ""
+        if line.rstrip().endswith("\\"):
+            pending = line.rstrip()[:-1] + " "
+            continue
+        joined.append(line)
+    if pending:
+        joined.append(pending)
+    return joined
+
+
+def recipe_text(justfile: str, name: str) -> str | None:
+    """A just recipe from its header through the indented body."""
+    lines = justfile.splitlines()
+    for index, line in enumerate(lines):
+        if not re.match(rf"^{re.escape(name)}(?:\s|:)", line):
+            continue
+        chunk = [line]
+        for follower in lines[index + 1 :]:
+            if follower and not follower[0].isspace():
+                break
+            chunk.append(follower)
+        return "\n".join(chunk)
+    return None
+
+
+def workflow_boundary_errors(path: str, text: str) -> list[str]:
+    """Workflows may open PRs. They must not merge, push main or tags, or change settings."""
+    errors: list[str] = []
+    pushes_dispatched_ref = False
+    for line in logical_lines(text):
+        if re.search(r"\bgh\s+pr\s+merge\b", line):
+            errors.append(f"{path}: must not merge pull requests")
+        if re.search(r"\bgh\s+pr\s+review\b", line):
+            errors.append(f"{path}: must not review pull requests")
+        if re.search(r"\bgh\s+issue\s+comment\b", line):
+            errors.append(f"{path}: must not comment on issues")
+        if re.search(r"\bgh\s+pr\s+comment\b", line) and path != PUBLIC_COMMENT_WORKFLOW:
+            errors.append(f"{path}: must not comment on pull requests")
+        if re.search(r"\bgh\s+repo\s+edit\b", line):
+            errors.append(f"{path}: must not change repository settings")
+        if re.search(r"\bgh\s+api\b", line) and re.search(
+            r"(?:--method|-X)\s+(?:PUT|PATCH|POST|DELETE)\b", line, re.IGNORECASE
+        ):
+            errors.append(f"{path}: must not change repository settings")
+        if re.search(r"\bgit\s+tag\b", line):
+            errors.append(f"{path}: must not create tags")
+        if re.search(r"\bgit\s+push\b", line):
+            if PROTECTED_PUSH.search(line):
+                errors.append(f"{path}: must not push main or tags")
+            if "GITHUB_REF" in line:
+                pushes_dispatched_ref = True
+    if pushes_dispatched_ref and (
+        'GITHUB_REF_NAME" == "main"' not in text or "refs/heads/*" not in text
+    ):
+        errors.append(f"{path}: a push of GITHUB_REF must refuse main and tags")
+    if re.search(r"(?m)^[ \t]*administration\s*:", text):
+        errors.append(f"{path}: must not request administration permission")
+    if path != ISSUES_WRITE_WORKFLOW and re.search(r"(?m)^[ \t]*issues\s*:\s*write\b", text):
+        errors.append(f"{path}: must not request issues: write")
+    if re.search(r"(?m)^[ \t]*discussions\s*:\s*write\b", text):
+        errors.append(f"{path}: must not request discussions: write")
+    if path != PUBLIC_COMMENT_WORKFLOW and re.search(
+        r"(?m)^[ \t]*pull-requests\s*:\s*write\b", text
+    ):
+        errors.append(f"{path}: must not request pull-requests: write")
+    if path != RELEASE_WORKFLOW and re.search(r"(?m)^[ \t]*environment\s*:", text):
+        errors.append(f"{path}: must not use a deployment environment")
+    return errors
+
+
+def release_environment_errors(text: str) -> list[str]:
+    """Only the tag-triggered publish job may name the release environment."""
+    errors: list[str] = []
+    environments = re.findall(
+        r"(?m)^[ \t]*environment\s*:\s*(\S+)\s*(?:#.*)?$", text
+    )
+    if environments != ["release"]:
+        errors.append(
+            "release workflow must target the release environment exactly once"
+        )
+    block = on_block(text)
+    if re.search(r"(?m)^[ \t]*pull_request\s*:", block):
+        errors.append("release workflow must not run on pull_request")
+    if not re.search(r"(?m)^[ \t]*tags\s*:", block):
+        errors.append("release workflow must run on version tags")
+    return errors
+
+
+def pr_suite_errors(workflows: dict[str, str]) -> list[str]:
+    """Pull-request CI keeps the fast contract suite and the arm64 visual suite."""
+    errors: list[str] = []
+    for relative, snippets in PR_SUITE.items():
+        text = workflows.get(relative)
+        if text is None:
+            errors.append(f"missing pull-request workflow: {relative}")
+            continue
+        for snippet in snippets:
+            if snippet not in text:
+                errors.append(f"{relative}: pull-request CI is missing: {snippet}")
+    return errors
+
+
+def verify_recipe_errors(justfile: str) -> list[str]:
+    """`just verify` stays the fast local suite, and `just build` compiles both starters."""
+    errors: list[str] = []
+    verify = recipe_text(justfile, "verify")
+    if verify is None:
+        errors.append("justfile is missing the verify recipe")
+    else:
+        deps = verify.split("\n", 1)[0].split(":", 1)[1].split()
+        for required in (
+            "docs-check",
+            "test-fast",
+            "check-version",
+            "release-contract-self-test",
+            "ci-contract-check",
+        ):
+            if required not in deps:
+                errors.append(f"just verify must run {required}")
+        if "test" in deps or "fmt-check" in deps:
+            errors.append("just verify must not run the Docker visual suite")
+    build = recipe_text(justfile, "build")
+    if build is None:
+        errors.append("justfile is missing the build recipe")
+    else:
+        for entry in ("template/cv.typ", "template/letter.typ"):
+            if entry not in build:
+                errors.append(f"just build must compile {entry}")
+    return errors
+
+
 def policy_errors(root: Path) -> list[str]:
     errors: list[str] = []
     workflows = [*(root / ".github/workflows").glob("*.yaml"), *(root / ".github/workflows").glob("*.yml")]
+    workflow_text: dict[str, str] = {}
+    workflow_texts: list[tuple[str, str]] = []
     for path in sorted(workflows):
-        errors.extend(action_errors(path.relative_to(root), path.read_text()))
+        rel = path.relative_to(root).as_posix()
+        text = path.read_text()
+        workflow_text[rel] = text
+        workflow_texts.append((path.name, text))
+        errors.extend(action_errors(path.relative_to(root), text))
+        errors.extend(workflow_boundary_errors(rel, text))
+    errors.extend(issues_write_scope_errors(workflow_texts))
 
     errors.extend(docker_errors((root / "tests/Dockerfile").read_text()))
 
@@ -124,6 +374,20 @@ def policy_errors(root: Path) -> list[str]:
     errors.extend(upstream_pr_body_errors(upstream_pr_body, release))
     docs = (root / ".github/workflows/documentation.yaml").read_text()
     errors.extend(docs_deploy_errors(docs, release))
+    errors.extend(release_environment_errors(release))
+    errors.extend(pr_suite_errors(workflow_text))
+    if "scripts/test_typst_compat.py" not in release:
+        errors.append("release workflow must run scripts/test_typst_compat.py")
+    compile_workflow = (root / ".github/workflows/compile.yaml").read_text()
+    if "scripts/test_typst_compat.py" not in compile_workflow:
+        errors.append("compile workflow must run scripts/test_typst_compat.py")
+    compat_path = root / ".github/workflows/typst-compat.yaml"
+    if not compat_path.is_file():
+        errors.append(
+            "missing weekly Typst compatibility workflow: .github/workflows/typst-compat.yaml"
+        )
+    else:
+        errors.extend(compat_workflow_errors(compat_path.read_text()))
     for forbidden in ("workflow_dispatch", "git reset --hard", "git push origin main --force"):
         if forbidden in release:
             errors.append(f"release workflow contains forbidden operation: {forbidden}")
@@ -141,6 +405,7 @@ def policy_errors(root: Path) -> list[str]:
     justfile = (root / "justfile").read_text()
     if 'find . -name "*.pdf"' in justfile:
         errors.append("just clean must not search and delete PDFs across the repository")
+    errors.extend(verify_recipe_errors(justfile))
 
     for relative in (
         "docs/web/requirements.txt",
@@ -187,6 +452,176 @@ fi
     assert docs_deploy_errors("on: [push, workflow_call]\n    if: github.ref_type == 'tag'\n", release_calls_docs)
     assert docs_deploy_errors(docs_ok.replace("'tag'", "'branch'"), release_calls_docs)
     assert docs_deploy_errors(docs_ok, "jobs: {}")
+    valid_compat = """\
+name: Typst compatibility
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+  issues: write
+jobs:
+  resolve:
+    steps:
+      - run: python3 scripts/typst_compat.py versions --compile-workflow .github/workflows/compile.yaml
+  compile:
+    steps:
+      - run: python3 scripts/release_contract.py assemble "$RUNNER_TEMP/package"
+      - run: python3 scripts/release_contract.py smoke "$RUNNER_TEMP/package"
+        with:
+          allow-prereleases: ${{ matrix.prerelease }}
+  report:
+    if: always() && github.event_name == 'schedule' && needs.compile.result == 'failure'
+    steps:
+      - run: python3 scripts/typst_compat.py failure-issue --jobs jobs.json
+"""
+    assert not compat_workflow_errors(valid_compat)
+    assert not issues_write_scope_errors([("typst-compat.yaml", "issues: write\n")])
+    assert issues_write_scope_errors([("test.yaml", "  issues: write\n")])
+    assert not issues_write_scope_errors([("claude.yml", "issues: read\n")])
+    assert compat_workflow_errors("name: nope\n")
+    assert any(
+        "scheduled" in error
+        for error in compat_workflow_errors(valid_compat.replace("  schedule:\n", ""))
+    )
+    assert any(
+        "pull_request" in error
+        for error in compat_workflow_errors(
+            valid_compat.replace("workflow_dispatch:", "pull_request:")
+        )
+    )
+    assert any(
+        "push" in error
+        for error in compat_workflow_errors(valid_compat.replace("workflow_dispatch:", "push:"))
+    )
+    assert any(
+        "smoke" in error
+        for error in compat_workflow_errors(valid_compat.replace("smoke", "compile-only"))
+    )
+    assert any(
+        "contents: write" in error
+        for error in compat_workflow_errors(valid_compat.replace("contents: read", "contents: write"))
+    )
+    assert any(
+        "issues: write" in error
+        for error in compat_workflow_errors(valid_compat.replace("  issues: write\n", ""))
+    )
+    assert any(
+        "failure-issue" in error
+        for error in compat_workflow_errors(valid_compat.replace(" failure-issue", ""))
+    )
+    assert any(
+        "pull-requests: write" in error
+        for error in compat_workflow_errors(valid_compat + "\n  pull-requests: write\n")
+    )
+    assert not workflow_boundary_errors(
+        ISSUES_WRITE_WORKFLOW,
+        "permissions:\n  issues: write\n",
+    )
+    assert any(
+        "issues: write" in error
+        for error in workflow_boundary_errors("ci.yaml", "permissions:\n  issues: write\n")
+    )
+    safe_branch_push = """\
+if [[ "$GITHUB_REF" != refs/heads/* || "$GITHUB_REF_NAME" == "main" ]]; then
+  exit 1
+fi
+git push origin "HEAD:${GITHUB_REF_NAME}"
+"""
+    assert not workflow_boundary_errors(".github/workflows/regen-refs.yaml", safe_branch_push)
+    assert any(
+        "refuse main" in error
+        for error in workflow_boundary_errors(
+            ".github/workflows/regen-refs.yaml",
+            safe_branch_push.replace('"$GITHUB_REF_NAME" == "main"', '"$GITHUB_REF_NAME" == "trunk"'),
+        )
+    )
+    assert any("merge" in error for error in workflow_boundary_errors("ci.yaml", "gh pr merge 1\n"))
+    assert any(
+        "push main or tags" in error
+        for error in workflow_boundary_errors("ci.yaml", "git push origin main\n")
+    )
+    assert any(
+        "push main or tags" in error
+        for error in workflow_boundary_errors("ci.yaml", "git push origin --tags\n")
+    )
+    assert any("create tags" in error for error in workflow_boundary_errors("ci.yaml", "git tag v1.2.3\n"))
+    assert any(
+        "administration" in error
+        for error in workflow_boundary_errors("ci.yaml", "permissions:\n  administration: write\n")
+    )
+    assert any(
+        "pull-requests: write" in error
+        for error in workflow_boundary_errors("ci.yaml", "permissions:\n  pull-requests: write\n")
+    )
+    assert not workflow_boundary_errors(
+        PUBLIC_COMMENT_WORKFLOW,
+        "permissions:\n  pull-requests: write\n  gh pr comment 1 --body hi\n",
+    )
+    assert any(
+        "comment on issues" in error
+        for error in workflow_boundary_errors(PUBLIC_COMMENT_WORKFLOW, "gh issue comment 1 --body hi\n")
+    )
+    assert any(
+        "comment on pull requests" in error
+        for error in workflow_boundary_errors("ci.yaml", "gh pr comment 1 --body hi\n")
+    )
+    assert not workflow_boundary_errors(
+        "sponsors.yaml",
+        'gh pr create --base main --head "$BRANCH_NAME"\n'
+        'git push origin "HEAD:refs/heads/$BRANCH_NAME"\n',
+    )
+    assert not workflow_boundary_errors(
+        "release.yaml",
+        'git push \\\n'
+        '  --force-with-lease="refs/heads/$BRANCH:$REMOTE_SHA" \\\n'
+        '  origin "$BRANCH"\n',
+    )
+    assert any(
+        "repository settings" in error
+        for error in workflow_boundary_errors("ci.yaml", "gh api --method PATCH repos/o/r\n")
+    )
+    good_release = (
+        "on:\n  push:\n    tags:\n      - 'v*.*.*'\n"
+        "jobs:\n  publish:\n    environment: release\n"
+    )
+    assert not release_environment_errors(good_release)
+    assert release_environment_errors(good_release.replace("environment: release", "environment: prod"))
+    assert any(
+        "pull_request" in error
+        for error in release_environment_errors(
+            "on:\n  pull_request:\n    tags:\njobs:\n  publish:\n    environment: release\n"
+        )
+    )
+    ok_just = (
+        "build: link\n"
+        "    @typst compile template/cv.typ temp/cv.pdf\n"
+        "    @typst compile template/letter.typ temp/letter.pdf\n"
+        "\n"
+        "verify: docs-check test-fast check-version release-contract-self-test ci-contract-check\n"
+    )
+    assert not verify_recipe_errors(ok_just)
+    assert any(
+        "Docker" in error
+        for error in verify_recipe_errors(
+            ok_just.replace(
+                "verify: docs-check test-fast",
+                "verify: docs-check test-fast test",
+            )
+        )
+    )
+    assert any(
+        "letter" in error
+        for error in verify_recipe_errors(ok_just.replace("template/letter.typ", "template/note.typ"))
+    )
+    suite = {path: "\n".join(snippets) for path, snippets in PR_SUITE.items()}
+    assert not pr_suite_errors(suite)
+    suite[".github/workflows/test.yaml"] = suite[".github/workflows/test.yaml"].replace(
+        "ubuntu-24.04-arm", "ubuntu-latest"
+    )
+    assert any("ubuntu-24.04-arm" in error for error in pr_suite_errors(suite))
 
 
 def main() -> int:
@@ -197,7 +632,11 @@ def main() -> int:
         for error in errors:
             print(f"  - {error}", file=sys.stderr)
         return 1
-    print("CI contract passed: immutable actions, verified downloads, narrow writes")
+    print(
+        "CI contract passed: immutable actions, verified downloads, narrow writes, "
+        "weekly Typst compat is not a pull request check, "
+        "agent writes stay on pull requests"
+    )
     return 0
 
 

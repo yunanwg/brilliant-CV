@@ -36,6 +36,7 @@ jobs:
         run: |
           python3 docs/web/generate-api-reference.py
           git diff --exit-code -- docs/web/docs/api-reference.md
+          python3 scripts/test_check_docs_snippets.py
           python3 scripts/check_docs_snippets.py
 
       - name: Copy component render refs

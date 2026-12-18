@@ -35,4 +35,4 @@ repos:
         entry: bash -c 'just ci-contract-check'
         language: system
         pass_filenames: false
-        files: ^(\.github/workflows/|tests/Dockerfile|justfile|\.pre-commit-config\.yaml|docs/web/requirements\.(txt|lock)|scripts/(requirements-checks\.(txt|lock)|check_ci_contract\.py))
+        files: ^(\.github/workflows/|tests/Dockerfile|justfile|\.pre-commit-config\.yaml|docs/web/requirements\.(txt|lock)|scripts/(requirements-checks\.(txt|lock)|check_ci_contract\.py|typst_compat\.py|test_typst_compat\.py))

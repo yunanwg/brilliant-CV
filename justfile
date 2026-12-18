@@ -105,6 +105,7 @@ release-contract-self-test:
 # Check immutable CI inputs and narrow automation write boundaries.
 ci-contract-check:
     @python3 scripts/check_ci_contract.py
+    @python3 scripts/test_typst_compat.py
 
 # Assemble exactly what Typst Universe receives, then compile every starter.
 package-check:
@@ -113,6 +114,16 @@ package-check:
     PACKAGE_DIR=$(mktemp -d)/package
     python3 scripts/release_contract.py assemble "$PACKAGE_DIR"
     python3 scripts/release_contract.py smoke "$PACKAGE_DIR"
+
+# Fast local verification. No Docker and no visual regression tests.
+# Same commands the non-Docker CI jobs already run:
+#   docs-check — schema-check, docs-generate, test_check_docs_snippets.py,
+#     check_docs_snippets.py
+#   test-fast — tytanic units, panic fixtures, guards
+#   check-version — release_contract.py check-version
+#   release-contract-self-test — test_release_contract.py
+#   ci-contract-check — check_ci_contract.py and test_typst_compat.py
+verify: docs-check test-fast check-version release-contract-self-test ci-contract-check
 
 # Full pre-release contract. Tag only after this passes on the version-bump PR.
 verify-release: check-version release-contract-self-test ci-contract-check schema-check docs-check test fmt-check package-check
@@ -139,8 +150,9 @@ docs-generate:
     done
     echo "✅ docs sources generated"
 
-# Regenerate the API reference and compile every public Typst example.
+# Regenerate the API reference and compile every Typst example in the docs.
 docs-check: schema-check docs-generate
+    @python3 scripts/test_check_docs_snippets.py
     @python3 scripts/check_docs_snippets.py
 
 # Serve documentation site locally

@@ -1,7 +1,3 @@
-/*
- * Entry point for the package
- */
-
 /* Internal modules. Import them as modules so dependency symbols do not
  * become accidental exports of the package root. The aliases below are the
  * supported v4 root API. */
@@ -21,8 +17,6 @@
 #let cv-honor = _cv.cv-honor
 #let cv-publication = _cv.cv-publication
 #let h-bar = _styles.h-bar
-// Preserve this historically reachable helper throughout v4. New templates
-// should configure [layout.fonts] and let cv()/letter() resolve it.
 #let overwrite-fonts = _styles.overwrite-fonts
 
 /// Schema migration guard: panic on v3 metadata fields that v4 removed.
@@ -91,8 +85,6 @@
     )
   }
 }
-
-/* Layout */
 
 /// Apply the package's PDF metadata to `body` without overriding a
 /// `set document(...)` the user wrote before the show rule: each field is
@@ -207,8 +199,6 @@
     panic("header-info must be auto, none, a string, or content")
   }
 
-  // Update metadata state so component functions can read it without
-  // having metadata threaded through every call site.
   _cv.cv-metadata.update(metadata)
 
   show: _with-document-info.with(_identity._document-info(
@@ -288,7 +278,6 @@
   _check-v3-legacy(metadata)
   _check-v2-inject-legacy(metadata)
 
-  // Resolve sender-address: auto reads from metadata, explicit value overrides
   show: _with-document-info.with(_identity._document-info(metadata, subject))
 
   let sender-address = if sender-address == auto {
@@ -298,8 +287,6 @@
   }
 
   let typography = _resolve-typography(metadata)
-  // The letter body is a fixed 12pt: [layout] font_size tunes CV density
-  // and does not apply here (see the doc-comment above).
   set text(
     font: typography.regular-fonts,
     weight: "regular",

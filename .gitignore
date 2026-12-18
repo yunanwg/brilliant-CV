@@ -18,3 +18,12 @@ docs/web/docs/assets/components/
 # Tytanic ephemeral test output (per-run rendered PDFs/PNGs)
 tests/**/out/
 tests/**/diff/
+
+# Review page written by scripts/visual_diff_report.py
+visual-diff-report/
+
+# Left behind when a docs snippet check is interrupted. The checker writes
+# the temp file in template/ so asset paths resolve, and copies avatar.png
+# to assets/my-icon.png for the custom-icon recipe.
+template/.docs-snippet-*.typ
+template/assets/my-icon.png
