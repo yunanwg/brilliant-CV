@@ -38,7 +38,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         fonts-roboto=2:0~20170802-3 \
         fonts-roboto-unhinted=2:0~20170802-3 \
         fonts-noto-cjk=1:20230817+repack1-3 \
-        poppler-utils=24.02.0-1ubuntu9.9 \
+        poppler-utils=24.02.0-1ubuntu9.11 \
         bash \
         just \
     && rm -rf /var/lib/apt/lists/*
