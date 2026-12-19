@@ -17,6 +17,7 @@ Many requests from older issues are now possible with the configuration or with 
 | Your own layout for the contact line in the header | The `header-info` argument of `cv()`. See [Custom Header Info](recipes.md#custom-header-info). | [#191](https://github.com/yunanwg/brilliant-CV/issues/191) |
 | The role in bold above the company | `[layout.entry] display_entry_society_first = false` | [#62](https://github.com/yunanwg/brilliant-CV/issues/62) |
 | A wider skill-type column | The `type-width` argument of `cv-skill`. | [#189](https://github.com/yunanwg/brilliant-CV/issues/189) |
+| A wider logo column, or a logo column with a fixed width in a CV with columns | `[layout.entry] logo_width`, an absolute width such as `"8mm"`. | [#174](https://github.com/yunanwg/brilliant-CV/issues/174) |
 | Page numbers, or no footer | `[layout.footer] display_page_counter = true`, or `display_footer = false` | [#98](https://github.com/yunanwg/brilliant-CV/issues/98), [#132](https://github.com/yunanwg/brilliant-CV/issues/132) |
 | Compile more than one language from one project | One profile for each language, selected with `--input profile=<name>`. See [Switching Profiles at Compile Time](recipes.md#switching-profiles-at-compile-time). | [#13](https://github.com/yunanwg/brilliant-CV/issues/13), [#128](https://github.com/yunanwg/brilliant-CV/issues/128), [#142](https://github.com/yunanwg/brilliant-CV/issues/142) |
 | A summary paragraph | A `cv-section` with plain text under it. | [#130](https://github.com/yunanwg/brilliant-CV/issues/130) |
@@ -29,7 +30,6 @@ The package does not add options for these requests. Each one changes the struct
 |---|---|---|
 | A two-column layout | Edit a copy of the package. See [Change the Layout Beyond the Configuration](recipes.md#change-the-layout-beyond-the-configuration). | [#22](https://github.com/yunanwg/brilliant-CV/issues/22) |
 | A different order of the parts in the header, for example the quote above the contact line | Edit a copy of the package. | [#182](https://github.com/yunanwg/brilliant-CV/issues/182) |
-| Logo size relative to the page, for example in a CV with columns | Edit a copy of the package. | [#174](https://github.com/yunanwg/brilliant-CV/issues/174) |
 | More built-in icon sets, for example Academicons | Pass the icon as an image with `custom-icons`. | [#63](https://github.com/yunanwg/brilliant-CV/issues/63) |
 | An option for each spacing value and each text size | Use `[layout.parts]` for text. For spacing, use `before_section_skip`, `before_entry_skip`, and `before_entry_description_skip` in `[layout]`. For other spacing, edit a copy of the package. | [#8](https://github.com/yunanwg/brilliant-CV/issues/8), [#70](https://github.com/yunanwg/brilliant-CV/issues/70) |
 

@@ -105,6 +105,10 @@
             "display_logo": {
               "type": "boolean",
               "description": "Whether organisation logos are displayed."
+            },
+            "logo_width": {
+              "$ref": "#/definitions/length",
+              "description": "Absolute width of the logo column in cv-entry and cv-entry-start, for example \"8mm\". If omitted, the package keeps its default logo column of 4%."
             }
           },
           "required": ["display_entry_society_first", "display_logo"]
