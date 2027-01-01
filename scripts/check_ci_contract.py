@@ -159,7 +159,9 @@ def compat_workflow_errors(text: str) -> list[str]:
 
 
 ISSUES_WRITE_WORKFLOWS = frozenset({"typst-compat.yaml", "stale.yaml"})
-STALE_EXEMPT_LABELS = "pinned,security,keep-open,help wanted,dependencies"
+STALE_EXEMPT_LABELS = (
+    "pinned,security,keep-open,help wanted,dependencies,upstream update pending"
+)
 
 
 def issues_write_scope_errors(workflow_texts: list[tuple[str, str]]) -> list[str]:
@@ -567,8 +569,8 @@ jobs:
           days-before-pr-stale: 60
           days-before-issue-close: 14
           days-before-pr-close: 14
-          exempt-issue-labels: "pinned,security,keep-open,help wanted,dependencies"
-          exempt-pr-labels: "pinned,security,keep-open,help wanted,dependencies"
+          exempt-issue-labels: "pinned,security,keep-open,help wanted,dependencies,upstream update pending"
+          exempt-pr-labels: "pinned,security,keep-open,help wanted,dependencies,upstream update pending"
           exempt-draft-pr: true
           exempt-all-assignees: true
           stale-issue-message: This issue is stale.
