@@ -158,22 +158,88 @@ def compat_workflow_errors(text: str) -> list[str]:
     return errors
 
 
+ISSUES_WRITE_WORKFLOWS = frozenset({"typst-compat.yaml", "stale.yaml"})
+STALE_EXEMPT_LABELS = (
+    "pinned,security,keep-open,help wanted,dependencies,upstream update pending"
+)
+
+
 def issues_write_scope_errors(workflow_texts: list[tuple[str, str]]) -> list[str]:
-    """``issues: write`` stays on the weekly Typst compatibility workflow."""
+    """``issues: write`` stays on Typst compatibility and the stale workflow."""
     errors: list[str] = []
     for name, text in workflow_texts:
-        if name == "typst-compat.yaml":
+        if name in ISSUES_WRITE_WORKFLOWS:
             continue
         if re.search(r"(?m)^[ \t]*issues:\s+write\s*$", text):
             errors.append(
-                f"{name}: issues: write belongs only on the Typst compatibility workflow"
+                f"{name}: issues: write belongs only on the Typst compatibility "
+                "and stale workflows"
             )
+    return errors
+
+
+def stale_workflow_errors(text: str) -> list[str]:
+    """The stale workflow stays scheduled, narrowly permissioned, and explicit."""
+    errors: list[str] = []
+    block = on_block(text)
+    if not block:
+        errors.append("stale workflow is missing an on: block")
+    else:
+        if not re.search(r"(?m)^[ \t]+schedule:\s*$", block) or not re.search(
+            r"(?m)^[ \t]+-[ \t]+cron:\s+", block
+        ):
+            errors.append("stale workflow must be scheduled with cron")
+        if "workflow_dispatch:" not in block:
+            errors.append("stale workflow must remain manually dispatchable")
+    if re.search(r"(?m)^[ \t]*pull_request\s*:", text):
+        errors.append("stale workflow must not run on pull_request")
+    if re.search(r"(?m)^[ \t]*push\s*:", text):
+        errors.append("stale workflow must not run on push")
+    required = (
+        "days-before-issue-stale: 60",
+        "days-before-pr-stale: 60",
+        "days-before-issue-close: 14",
+        "days-before-pr-close: 14",
+        f'exempt-issue-labels: "{STALE_EXEMPT_LABELS}"',
+        f'exempt-pr-labels: "{STALE_EXEMPT_LABELS}"',
+        "exempt-draft-pr: true",
+        "exempt-all-assignees: true",
+        "stale-issue-message:",
+        "stale-pr-message:",
+        "close-issue-message:",
+        "close-pr-message:",
+        "issues: write",
+        "pull-requests: write",
+    )
+    for snippet in required:
+        if snippet not in text:
+            errors.append(f"stale workflow is missing: {snippet}")
+    if not re.search(r"uses:\s+actions/stale@[0-9a-f]{40}\b", text):
+        errors.append("stale workflow must pin actions/stale to a commit SHA")
+    if re.search(r"(?m)^[ \t]*delete-branch:\s+true\s*$", text):
+        errors.append("stale workflow must not delete branches")
+    granted = {
+        (scope, access)
+        for scope, access in re.findall(
+            r"(?m)^[ \t]*([a-z-]+):\s+(read|write|none)\s*$", text
+        )
+    }
+    allowed = {("issues", "write"), ("pull-requests", "write")}
+    extra = sorted(granted - allowed)
+    missing = sorted(allowed - granted)
+    for scope, access in extra:
+        errors.append(f"stale workflow must not request {scope}: {access}")
+    for scope, access in missing:
+        errors.append(f"stale workflow must grant {scope}: {access}")
     return errors
 
 
 RELEASE_WORKFLOW = ".github/workflows/release-and-publish.yaml"
 PUBLIC_COMMENT_WORKFLOW = ".github/workflows/claude-code-review.yml"
 ISSUES_WRITE_WORKFLOW = ".github/workflows/typst-compat.yaml"
+STALE_WORKFLOW = ".github/workflows/stale.yaml"
+ISSUES_WRITE_PATHS = frozenset({ISSUES_WRITE_WORKFLOW, STALE_WORKFLOW})
+PULL_REQUESTS_WRITE_PATHS = frozenset({PUBLIC_COMMENT_WORKFLOW, STALE_WORKFLOW})
 PROTECTED_PUSH = re.compile(
     r"(?:^|[/:\s\"'=])(?:main|master)(?:$|[\s\"'])|--tags\b|refs/tags"
 )
@@ -275,11 +341,13 @@ def workflow_boundary_errors(path: str, text: str) -> list[str]:
         errors.append(f"{path}: a push of GITHUB_REF must refuse main and tags")
     if re.search(r"(?m)^[ \t]*administration\s*:", text):
         errors.append(f"{path}: must not request administration permission")
-    if path != ISSUES_WRITE_WORKFLOW and re.search(r"(?m)^[ \t]*issues\s*:\s*write\b", text):
+    if path not in ISSUES_WRITE_PATHS and re.search(
+        r"(?m)^[ \t]*issues\s*:\s*write\b", text
+    ):
         errors.append(f"{path}: must not request issues: write")
     if re.search(r"(?m)^[ \t]*discussions\s*:\s*write\b", text):
         errors.append(f"{path}: must not request discussions: write")
-    if path != PUBLIC_COMMENT_WORKFLOW and re.search(
+    if path not in PULL_REQUESTS_WRITE_PATHS and re.search(
         r"(?m)^[ \t]*pull-requests\s*:\s*write\b", text
     ):
         errors.append(f"{path}: must not request pull-requests: write")
@@ -388,6 +456,11 @@ def policy_errors(root: Path) -> list[str]:
         )
     else:
         errors.extend(compat_workflow_errors(compat_path.read_text()))
+    stale_path = root / ".github/workflows/stale.yaml"
+    if not stale_path.is_file():
+        errors.append("missing stale workflow: .github/workflows/stale.yaml")
+    else:
+        errors.extend(stale_workflow_errors(stale_path.read_text()))
     for forbidden in ("workflow_dispatch", "git reset --hard", "git push origin main --force"):
         if forbidden in release:
             errors.append(f"release workflow contains forbidden operation: {forbidden}")
@@ -478,9 +551,90 @@ jobs:
       - run: python3 scripts/typst_compat.py failure-issue --jobs jobs.json
 """
     assert not compat_workflow_errors(valid_compat)
+    valid_stale = """\
+name: Close stale issues and pull requests
+on:
+  schedule:
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+permissions:
+  issues: write
+  pull-requests: write
+jobs:
+  stale:
+    steps:
+      - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93
+        with:
+          days-before-issue-stale: 60
+          days-before-pr-stale: 60
+          days-before-issue-close: 14
+          days-before-pr-close: 14
+          exempt-issue-labels: "pinned,security,keep-open,help wanted,dependencies,upstream update pending"
+          exempt-pr-labels: "pinned,security,keep-open,help wanted,dependencies,upstream update pending"
+          exempt-draft-pr: true
+          exempt-all-assignees: true
+          stale-issue-message: This issue is stale.
+          stale-pr-message: This pull request is stale.
+          close-issue-message: This issue is closed.
+          close-pr-message: This pull request is closed.
+"""
+    assert not stale_workflow_errors(valid_stale)
     assert not issues_write_scope_errors([("typst-compat.yaml", "issues: write\n")])
+    assert not issues_write_scope_errors([("stale.yaml", "issues: write\n")])
     assert issues_write_scope_errors([("test.yaml", "  issues: write\n")])
     assert not issues_write_scope_errors([("claude.yml", "issues: read\n")])
+    assert stale_workflow_errors("name: nope\n")
+    assert any(
+        "scheduled" in error
+        for error in stale_workflow_errors(valid_stale.replace("  schedule:\n", ""))
+    )
+    assert any(
+        "dispatchable" in error
+        for error in stale_workflow_errors(
+            valid_stale.replace("  workflow_dispatch:\n", "")
+        )
+    )
+    assert any(
+        "pull_request" in error
+        for error in stale_workflow_errors(
+            valid_stale.replace("workflow_dispatch:", "pull_request:")
+        )
+    )
+    assert any(
+        "push" in error
+        for error in stale_workflow_errors(valid_stale.replace("workflow_dispatch:", "push:"))
+    )
+    assert any(
+        "days-before-issue-close: 14" in error
+        for error in stale_workflow_errors(
+            valid_stale.replace("days-before-issue-close: 14", "days-before-issue-close: 7")
+        )
+    )
+    assert any(
+        "exempt-draft-pr: true" in error
+        for error in stale_workflow_errors(
+            valid_stale.replace("exempt-draft-pr: true", "exempt-draft-pr: false")
+        )
+    )
+    assert any(
+        "commit SHA" in error
+        for error in stale_workflow_errors(
+            valid_stale.replace(
+                "actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93",
+                "actions/stale@v11",
+            )
+        )
+    )
+    assert any(
+        "contents: read" in error
+        for error in stale_workflow_errors(
+            valid_stale.replace("permissions:\n", "permissions:\n  contents: read\n")
+        )
+    )
+    assert any(
+        "delete branches" in error
+        for error in stale_workflow_errors(valid_stale + "          delete-branch: true\n")
+    )
     assert compat_workflow_errors("name: nope\n")
     assert any(
         "scheduled" in error
@@ -519,6 +673,10 @@ jobs:
     assert not workflow_boundary_errors(
         ISSUES_WRITE_WORKFLOW,
         "permissions:\n  issues: write\n",
+    )
+    assert not workflow_boundary_errors(
+        STALE_WORKFLOW,
+        "permissions:\n  issues: write\n  pull-requests: write\n",
     )
     assert any(
         "issues: write" in error
@@ -635,6 +793,7 @@ def main() -> int:
     print(
         "CI contract passed: immutable actions, verified downloads, narrow writes, "
         "weekly Typst compat is not a pull request check, "
+        "stale workflow stays scheduled with narrow writes, "
         "agent writes stay on pull requests"
     )
     return 0

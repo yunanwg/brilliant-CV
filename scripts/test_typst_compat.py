@@ -460,7 +460,7 @@ def test_workflow_reports_scheduled_failure_only() -> None:
     assert "pull_request" not in text
     workflows = ROOT / ".github/workflows"
     for path in workflows.iterdir():
-        if path.name == "typst-compat.yaml":
+        if path.name in check_ci_contract.ISSUES_WRITE_WORKFLOWS:
             continue
         assert "issues: write" not in path.read_text(encoding="utf-8"), path.name
 

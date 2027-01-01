@@ -1,0 +1,50 @@
+name: Close stale issues and pull requests
+
+# Marks inactive issues and pull requests stale after 60 days and closes
+# them 14 days later. Runs daily and on manual dispatch. Pull requests and
+# branch pushes do not run this workflow, so it is not a merge check.
+# Draft pull requests, assigned items, and the listed exempt labels stay open.
+
+on:
+  schedule:
+    # Daily 07:23 UTC. GitHub runs scheduled workflows from the default branch.
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+
+# issues: write and pull-requests: write are the only permissions this
+# workflow needs to label, comment on, and close inactive items.
+permissions:
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  stale:
+    name: Mark and close stale items
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
+        with:
+          days-before-issue-stale: 60
+          days-before-pr-stale: 60
+          days-before-issue-close: 14
+          days-before-pr-close: 14
+          exempt-issue-labels: "pinned,security,keep-open,help wanted,dependencies,upstream update pending"
+          exempt-pr-labels: "pinned,security,keep-open,help wanted,dependencies,upstream update pending"
+          exempt-draft-pr: true
+          exempt-all-assignees: true
+          stale-issue-message: >
+            This issue has had no activity for 60 days. If there is no further
+            activity, it will be closed in 14 days.
+          stale-pr-message: >
+            This pull request has had no activity for 60 days. If there is no
+            further activity, it will be closed in 14 days.
+          close-issue-message: >
+            This issue was closed because it stayed inactive after being marked
+            stale. Please reopen it if the topic is still relevant.
+          close-pr-message: >
+            This pull request was closed because it stayed inactive after being
+            marked stale. Please reopen it if the work is still relevant.
