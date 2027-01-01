@@ -139,7 +139,7 @@ If you give a `custom-icons` entry, it has priority over the `awesomeIcon` value
 The default header makes a linked contact item from each `[personal.info]` entry. It adds the icons and puts `h-bar()` between the items automatically. You can also control the separators, the line breaks, and the accent color of each span. To do this, pass your own content in `header-info`:
 
 ```typ
-#import "@preview/brilliant-cv:4.1.1": cv, h-bar
+#import "@preview/brilliant-cv:4.2.0": cv, h-bar
 
 #let info = metadata.personal.info
 
@@ -280,7 +280,7 @@ There are two ways to add a signature to a cover letter.
 **Keep the closing, the signature, and your name together (recommended).** Put them in an unbreakable block at the end of the letter body. If the block does not fit on the page, the full block moves to the next page:
 
 ```typ
-#import "@preview/brilliant-cv:4.1.1": letter
+#import "@preview/brilliant-cv:4.2.0": letter
 
 #let metadata = toml("profile_en/metadata.toml")
 

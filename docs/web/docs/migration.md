@@ -49,7 +49,7 @@ You must also flatten the v3 `[lang.<code>]` structure to top-level fields. When
 
 // After (v4) — profile-based, no merge
 // release-current-version
-#import "@preview/brilliant-cv:4.1.1": cv
+#import "@preview/brilliant-cv:4.2.0": cv
 #let profile = sys.inputs.at("profile", default: "en")
 #let metadata = toml("profile_" + profile + "/metadata.toml")
 #let import-modules(modules) = {

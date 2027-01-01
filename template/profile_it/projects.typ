@@ -1,5 +1,5 @@
 // Imports
-#import "@preview/brilliant-cv:4.1.1": cv-entry, cv-section
+#import "@preview/brilliant-cv:4.2.0": cv-entry, cv-section
 
 
 #cv-section("Progetti")
